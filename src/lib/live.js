@@ -116,8 +116,11 @@ const dayISO = d => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',yea
 const dateOffset = (date,offset) => { const d = new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10); };
 const parseDuration = s => secToHours(s);
 const sumKnown = a => { const nums=a.filter(x=>x!=null); return nums.length?nums.reduce((x,y)=>x+y,0):null; };
-const oneDate = async day => {
-  const s = await request('/api/reports?start='+day+'&end='+day);
+const oneDate = async (day,scope={}) => {
+  const params=new URLSearchParams({start:day,end:day});
+  if(scope.plantId)params.set('plant_id',scope.plantId);
+  if(scope.machineId){if(!scope.plantId)throw Error('Choose a plant for machine-level reports.');params.set('machine_id',scope.machineId);}
+  const s = await request('/api/reports?'+params.toString());
   const machines=s.plants.flatMap(p=>p.machines);
   return {
     full:day,key:day,tonnes:sumKnown(machines.map(m=>finite(m.production))),
@@ -125,7 +128,7 @@ const oneDate = async day => {
     down:sumKnown(machines.map(m=>parseDuration(m.downtime))),
   };
 };
-export async function fetchSeries(rangeIn,todayInput) {
+export async function fetchSeries(rangeIn,todayInput,scope={}) {
   const today=todayInput || dayISO(new Date());
   const begin=typeof rangeIn==='object'?rangeIn.from:dateOffset(today,rangeIn==='week'?-6:rangeIn==='month'?-29:0);
   const end=typeof rangeIn==='object'?rangeIn.to:today;
@@ -137,7 +140,7 @@ export async function fetchSeries(rangeIn,todayInput) {
   const dates=Array.from({length:days},(_,i)=>dateOffset(begin,i));
   const rows=[];
   for(let i=0;i<dates.length;i+=4){
-    rows.push(...await Promise.all(dates.slice(i,i+4).map(oneDate)));
+    rows.push(...await Promise.all(dates.slice(i,i+4).map(d=>oneDate(d,scope))));
   }
   const totals={
     tonnes:sumKnown(rows.map(r=>r.tonnes)),
