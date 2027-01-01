@@ -79,20 +79,90 @@ function ThemeToggle() {
 }
 
 function ApprovalsDialog({ open, onClose }) {
-  const { exportsList, decideExport, isLive } = useApp();
-  const pending = exportsList.filter((x) => x.status === 'Pending approval');
+  const { approvals, approvalError, refreshApprovals, reviewChange } = useApp();
+  const [status, setStatus] = useState('pending');
+  const [notes, setNotes] = useState({});
+  const [busy, setBusy] = useState('');
+  const [message, setMessage] = useState('');
+  const [oneTimeKey, setOneTimeKey] = useState(null);
+  useEffect(() => {
+    if (open) { setStatus('pending'); setMessage(''); setOneTimeKey(null); void refreshApprovals(); }
+  }, [open, refreshApprovals]);
+  const pending = approvals.filter((x) => x.status === 'pending');
+  const shown = approvals.filter((x) => status === 'all' || x.status === status);
+  const label = { plant: 'New plant', machine: 'New machine', user: 'New user' };
+  const submitReview = async (item, decision) => {
+    const note = (notes[item.id] || '').trim();
+    if (note.length < 3) { setMessage('Write an audit note (at least 3 characters) before reviewing.'); return; }
+    setBusy(item.id); setMessage('');
+    try {
+      const result = await reviewChange(item.id, decision, note);
+      setNotes((old) => ({ ...old, [item.id]: '' }));
+      setMessage(decision === 'approve' ? 'Request approved and saved to the server.' : 'Request rejected and recorded in the audit log.');
+      if (result?.ingest_key) setOneTimeKey({ key: result.ingest_key, plant: result.plant_id, machine: result.machine_id });
+    } catch (error) { setMessage(error.message || 'Review failed. No change was saved.'); }
+    finally { setBusy(''); }
+  };
   return (
     <Modal open={open} onClose={onClose} title="Approvals">
-      {isLive && !pending.length && <p className="mb-3 rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm text-warn">Approval requests are not connected to the server yet. They will appear here once the server supports them.</p>}
-      <ul className="space-y-3">
-        {pending.map((x) => (
-          <li key={x.id} className="rounded-2xl border border-line bg-bg/60 p-3.5">
-            <div className="flex items-center justify-between gap-3"><span className="font-semibold">{x.operator}</span><StatusChip status={x.status} /></div>
-            <div className="mt-1 text-sm text-mute">30-day PDF · {x.from} to {x.to}</div>
-            <div className="mt-3 flex gap-2"><Btn variant="primary" onClick={() => decideExport(x.id, 'Approved')}>Approve</Btn><Btn onClick={() => decideExport(x.id, 'Rejected')}>Reject</Btn></div>
-          </li>))}
-        {!pending.length && !isLive && <li className="py-6 text-center text-sm text-mute">Nothing is waiting for approval.</li>}
-      </ul>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-mute">Review registrations before they become active.</p>
+          <Btn onClick={() => void refreshApprovals()}>Refresh</Btn>
+        </div>
+        <div className="flex gap-2" role="group" aria-label="Approval status">
+          {[['pending', 'Pending (' + pending.length + ')'], ['approved', 'Approved'], ['rejected', 'Rejected']].map(([value, text]) => (
+            <button key={value} type="button" onClick={() => { setStatus(value); setMessage(''); }}
+              aria-pressed={status === value}
+              className={cx('rounded-lg px-3 py-2 text-xs font-semibold transition', status === value ? 'bg-brand text-on-brand' : 'border border-line text-mute hover:bg-soft')}>{text}</button>
+          ))}
+        </div>
+        {approvalError && <p role="alert" className="rounded-xl bg-bad-bg px-3 py-2 text-sm text-bad">{approvalError}</p>}
+        {message && <p role="status" className="rounded-xl bg-soft px-3 py-2 text-sm">{message}</p>}
+        {oneTimeKey && (
+          <div className="rounded-xl border border-accent bg-soft p-3">
+            <p className="text-sm font-semibold">Machine approved — copy the one-time gateway key now</p>
+            <p className="mt-1 text-xs text-mute">{oneTimeKey.plant} / {oneTimeKey.machine}. The key cannot be retrieved later.</p>
+            <code className="mt-2 block break-all rounded-lg border border-line bg-card p-2 text-xs">{oneTimeKey.key}</code>
+            <div className="mt-2"><Btn onClick={() => navigator.clipboard?.writeText(oneTimeKey.key)}>Copy key</Btn></div>
+          </div>
+        )}
+        <ul className="max-h-[55vh] space-y-3 overflow-y-auto pr-1">
+          {shown.map((item) => {
+            const d = item.details || {};
+            const identifier = item.kind === 'user' ? d.username : item.kind === 'machine' ? d.plant_id + ' / ' + d.name : d.name;
+            const fields = item.kind === 'user'
+              ? [['Username', d.username], ['Role', d.role], ['Assigned plant', d.plant_id || 'All plants']]
+              : item.kind === 'machine'
+                ? [['Plant ID', d.plant_id], ['Machine ID', d.id], ['Name', d.name], ['Type', d.type], ['Source', d.source], ['Camera ID', d.camera_id || 'None']]
+                : [['Plant ID', d.id], ['Name', d.name], ['Client', d.client], ['District', d.district || 'Not specified']];
+            return <li key={item.id} className="rounded-2xl border border-line bg-bg/60 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-semibold">{label[item.kind] || item.kind}: {identifier}</div>
+                <StatusChip status={item.status === 'pending' ? 'Pending approval' : item.status === 'approved' ? 'Approved' : 'Rejected'} />
+              </div>
+              <div className="mt-1 text-xs text-mute">Requested by {item.requester} · {new Date(item.requested_at * 1000).toLocaleString('en-IN')}</div>
+              <dl className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-line p-3 sm:grid-cols-2">
+                {fields.map(([title, value]) => <div key={title} className="min-w-0">
+                  <dt className="text-[11px] text-mute">{title}</dt><dd className="break-words text-sm font-medium">{value || '—'}</dd>
+                </div>)}
+              </dl>
+              {item.status === 'pending' ? <>
+                <label className="mt-3 block text-xs font-semibold" htmlFor={'audit-' + item.id}>Audit note</label>
+                <textarea id={'audit-' + item.id} value={notes[item.id] || ''} maxLength={500}
+                  onChange={(e) => setNotes((old) => ({ ...old, [item.id]: e.target.value }))}
+                  placeholder="Verify request details, ownership and business need"
+                  className="mt-1 min-h-20 w-full rounded-xl border border-line bg-card p-3 text-sm focus:border-accent focus:outline-none" />
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Btn variant="primary" disabled={!!busy} onClick={() => submitReview(item, 'approve')}>Approve</Btn>
+                  <Btn disabled={!!busy} onClick={() => submitReview(item, 'reject')}>Reject</Btn>
+                </div>
+              </> : <div className="mt-3 text-xs text-mute">Reviewed by {item.reviewed_by} · {item.review_note || 'No note'}</div>}
+            </li>;
+          })}
+          {!shown.length && <li className="py-8 text-center text-sm text-mute">No {status} requests.</li>}
+        </ul>
+      </div>
     </Modal>
   );
 }
@@ -114,9 +184,9 @@ function ProfileDialog({ open, onClose }) {
 }
 
 function TopBar({ onMenu }) {
-  const { now, link, isLive, alerts, session, profile, displayName, logout, isAdmin, exportsList } = useApp();
+  const { now, link, isLive, alerts, session, profile, displayName, logout, isAdmin, approvals } = useApp();
   const active = alerts.filter((a) => a.active).length;
-  const pendingCount = exportsList.filter((x) => x.status === 'Pending approval').length;
+  const pendingCount = approvals.filter((x) => x.status === 'pending').length;
   const connected = link.connected;
   const [menu, setMenu] = useState(false);
   const [dlg, setDlg] = useState(null); // 'approvals' | 'profile'
