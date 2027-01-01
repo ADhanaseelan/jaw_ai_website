@@ -104,15 +104,17 @@ export const Select = ({ options, className, ...props }) => (
 /** Centered dialog on big screens, bottom sheet on phones. Esc and the backdrop close it. */
 export function Modal({ open, onClose, title, children }) {
   const ref = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const onKey = (e) => e.key === 'Escape' && closeRef.current();
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    ref.current?.querySelector('input,select,button')?.focus();
+    (ref.current?.querySelector('form input,form select') || ref.current?.querySelector('input,select,button'))?.focus();
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
