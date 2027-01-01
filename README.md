@@ -1,52 +1,57 @@
-# Jaw AI website
+# JAW AI – Factory Live Website
 
-Web dashboard for Jaw AI (Nithil Innovations): plants, machines, production, runtime, alerts, reports and camera.
-Built with **React 18, Vite and Tailwind CSS**. Works on phones, tablets, laptops and large monitors, in a light theme
-(yellow and white) and a dark theme (black and yellow).
+React 18 + Vite + Tailwind CSS frontend for Nithil Innovations' live multi-plant
+monitoring service. Light/yellow and dark/yellow themes. Source branch: main.
 
-## Run it
+## Live only
 
-```bash
-npm install
-npm run dev        # http://localhost:5173
-npm run build      # production files in dist/
-```
+Demo plants, sample alerts, mock charts and passwordless demo login were removed.
+An actual AWS backend account is required to sign in. The site uses the existing
+FastAPI jaw-ai-live backend, rather than creating another backend.
 
-With no settings the site runs in **demo mode** with sample data (any username and password works).
+### Data and endpoints
 
-## Show real data
+- POST /api/auth/login: real login; no fake-password acceptance.
+- /ws/app: authenticated 2-second multi-plant snapshots, online status, alerts.
+- GET /api/live: current day/hour and week telemetry.
+- GET /api/reports?start=YYYY-MM-DD&end=YYYY-MM-DD: historical readings.
+- /ws/camera/{plantId}/{machineId}: selected camera stream.
+- /api/admin/users, /api/admin/plants: admin list and supported registrations.
 
-It uses the same backend as the mobile app (`jaw-ai-app/backend`). Copy `.env.example` to `.env.local` and set the address:
+No front-end control commands are sent to machines. Offline and missing data
+remain visibly unavailable, not replaced with fabricated values.
 
-```
-VITE_API_URL=https://your-server
-```
+## Run on Windows CMD
 
-Then `npm run dev` or `npm run build` again. Login, live values (WebSocket), camera picture, reports and the limits form
-use the server. The server in this project describes one plant with one machine, so the plants, users and machine
-registry pages show that one machine in live mode; adding plants and users from the website needs new server endpoints.
-The server must allow this website's address in `CORS_ORIGINS` in its `.env`.
+    git clone https://github.com/ADhanaseelan/jaw_ai_website.git
+    cd jaw_ai_website
+    copy .env.example .env.local
+    npm ci
+    npm test
+    npm run build
+    npm run dev
 
-## Screens
+Default API origin is https://13.204.243.60; set VITE_API_URL in .env.local
+to the current browser-trusted HTTPS origin when DNS changes. Keep credentials,
+keys and tokens out of Git.
 
-Login, Dashboard, Plants, Plant detail, Machine details (with camera), Reports (chart, table, CSV, Download PDF
-through the print dialog), Alerts (search and filters), Plants & machines, Users, Settings (theme, limits).
+## Publishing
 
-## Responsive design
+Pushing to main runs tests and builds the site using GitHub Actions.
+In Settings -> Pages, enable GitHub Actions as the publishing source.
+Set repository variable VITE_API_URL to the AWS HTTPS origin.
+The backend must explicitly allow the GitHub Pages Origin in LIVE_CORS_ORIGINS;
+otherwise browser login and WebSocket calls will fail even if the build passes.
 
-- Phones: menu drawer, single column, big touch targets, chart redrawn at the real width so text stays readable.
-- Tablets and laptops: two-column grids, fixed sidebar from 1024 px.
-- Monitors: content is centred with a maximum width and all sizes scale up at 1920 px, 2560 px and 3400 px.
+See docs/LIVE_BACKEND_SETUP.md for required AWS-side CORS, TLS and Pages setup.
 
-Check it yourself with `python3 tools/shots.py out_dir` (needs `pip install playwright && playwright install chromium`
-and a built `dist/`): it takes screenshots at 375, 768, 1280, 1920 and 2560 px and reports sideways scrolling.
+## Known backend capability boundaries
 
-## Publish
+The current production API supports registering plants/machines and managing
+users. Existing plant/machine edit or deletion, photo upload and alert resolution
+are not available as API operations. The frontend must not claim they succeeded.
 
-Push to `main`: the workflow in `.github/workflows/pages.yml` builds and deploys to GitHub Pages
-(Settings, Pages, Source: GitHub Actions). Set the repository variable `VITE_API_URL` for live data.
-Any static host works too, just upload `dist/`. The site uses hash links (`#/plants`), so no server rewrite rules are needed.
+## Production verification
 
-## Safety
-
-The website only reads data. It never sends commands to a crusher, feeder or VFD.
+Use browser DevTools -> Network -> WS -> /ws/app to confirm genuine snapshots;
+ensure machine lastSeen is current. Connected server != online machines.
