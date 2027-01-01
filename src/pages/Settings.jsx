@@ -34,7 +34,7 @@ export default function Settings() {
                 <div className="flex min-w-0 items-center gap-3"><FileText size={22} className="shrink-0 text-mute" aria-hidden /><h2 className="font-display text-lg font-semibold leading-tight sm:text-xl">Data export requests</h2></div>
                 <Btn icon={RefreshCw} onClick={() => setTick(tick + 1)}>Refresh</Btn>
               </div>
-              {isLive ? NA(FileText, 'Export requests need a server update. Use Reports, Download PDF meanwhile.') : (
+              {isLive ? NA(FileText, 'Export request management is not yet integrated in this website. Use Reports, Download PDF meanwhile.') : (
                 <>
                   <p className="mt-3 text-sm text-mute">30-day production, runtime and downtime report. A registered operator must approve before its PDF is shared.</p>
                   <label className="mt-4 block text-sm font-medium">Registered operator
@@ -57,7 +57,7 @@ export default function Settings() {
           {isAdmin && (
             <Card>
               <SectionTitle title="Employee & admin accounts" right={<UsersIcon size={22} className="text-mute" aria-hidden />} />
-              {isLive ? NA(UsersIcon, "Accounts are set in the server's .env file for now.") : (
+              {(
                 <>
                   <div className="mt-3 flex items-center justify-between border-b border-line pb-3">
                     <span className="font-semibold">Users</span>
@@ -81,7 +81,7 @@ export default function Settings() {
                 <h2 className="font-display text-lg font-semibold sm:text-xl">Admin activity</h2>
                 <Btn icon={ClipboardCheck} onClick={() => setShowHist(!showHist)} aria-expanded={showHist}>{showHist ? 'Hide' : 'View history'}</Btn>
               </div>
-              {showHist && (isLive ? NA(ClipboardCheck, 'The server does not keep an admin history yet.') : (
+              {showHist && (
                 <ul className="mt-3 divide-y divide-line">
                   {activity.slice(0, 15).map((a) => (
                     <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm">
