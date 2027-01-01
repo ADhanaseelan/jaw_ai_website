@@ -14,7 +14,7 @@ const chipKinds = {
 export function Chip({ kind = 'off', children, className }) {
   return <span className={cx('inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold', chipKinds[kind], className)}>{children}</span>;
 }
-const statusKind = { Running: 'ok', Live: 'ok', Online: 'ok', Active: 'ok', Stopped: 'bad', 'Needs attention': 'bad', Alarm: 'bad', Warning: 'warn', Offline: 'off', Disabled: 'off' };
+const statusKind = { Running: 'ok', Live: 'ok', Online: 'ok', Active: 'ok', Stopped: 'bad', 'Needs attention': 'bad', Alarm: 'bad', Warning: 'warn', Offline: 'off', Disabled: 'off', 'Pending approval': 'warn', Approved: 'ok', Rejected: 'bad' };
 export const StatusChip = ({ status, className }) => <Chip kind={statusKind[status] || 'off'} className={className}>{status}</Chip>;
 export const statusDot = { Running: 'bg-ok', Stopped: 'bg-bad', Offline: 'bg-off' };
 

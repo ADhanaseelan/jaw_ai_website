@@ -18,6 +18,8 @@ export function AppProvider({ children }) {
   const [reasons, setReasons] = useState(() => (isLive ? [] : demoReasons()));
   const [users, setUsers] = useState(() => read('demo_users', demoUsers()));
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [activity, setActivity] = useState(() => read('demo_activity', []));
+  const [exportsList, setExports] = useState(() => read('demo_exports', []));
   const [link, setLink] = useState({ connected: !isLive, error: '', today: null, simulated: false });
   const [frame, setFrame] = useState(null);
   const [now, setNow] = useState(() => new Date());
@@ -84,25 +86,36 @@ export function AppProvider({ children }) {
 
   useEffect(() => { if (!isLive) { write('demo_plants', plants); } }, [plants]);
   useEffect(() => { write('demo_users', users); }, [users]);
+  useEffect(() => { write('demo_activity', activity); }, [activity]);
+  useEffect(() => { write('demo_exports', exportsList); }, [exportsList]);
+  const who = session?.name || 'admin';
+  const log = useCallback((text) => setActivity((a) => [{ id: `a${Date.now()}${Math.random()}`, at: new Date().toISOString(), by: who, text }, ...a].slice(0, 50)), [who]);
+  const requestExport = useCallback((operator) => {
+    const end = new Date(); const start = new Date(end.getTime() - 29 * 864e5); const d = (x) => x.toISOString().slice(0, 10);
+    setExports((e) => [{ id: `x${Date.now()}`, operator, from: d(start), to: d(end), status: 'Pending approval' }, ...e]);
+    log(`Requested 30-day PDF from ${operator}`);
+  }, [log]);
+  const decideExport = useCallback((id, status) => setExports((e) => e.map((x) => (x.id === id ? { ...x, status } : x))), []);
 
   // ---- registry and users (demo only, the server has no endpoints for these yet) ----
-  const addPlant = useCallback(({ name, city }) => setPlants((ps) => {
+  const addPlant = useCallback(({ name, city }) => { log(`Added plant ${name}`); setPlants((ps) => {
     const n = ps.length + 1;
     return [...ps, { id: `p${Date.now()}`, name, city, code: `Plant-${String(n).padStart(3, '0')}`, target: 1000, power: 0, gateway: 'Offline', machines: [] }];
-  }), []);
-  const addMachine = useCallback((plantId, { name, role, protocol }) => setPlants((ps) => ps.map((p) => p.id !== plantId ? p : {
+  }); }, [log]);
+  const addMachine = useCallback((plantId, { name, role, protocol }) => { log(`Added machine ${name}`); setPlants((ps) => ps.map((p) => p.id !== plantId ? p : {
     ...p,
     machines: [...p.machines, { id: `m${Date.now()}`, name, role, protocol, code: `CR-${String(p.machines.length + 1).padStart(2, '0')}`, status: 'Offline',
       hz: null, reqHz: null, tph: null, runtime: 0, downtime: 0, production: 0, alerts: 0, mode: null, feeder: null, confidence: null, since: '--:--', updated: '--:--', stopReason: null }],
-  })), []);
+  })); }, [log]);
   const rotateKey = useCallback(() => newKey(), []);
-  const addUser = useCallback(({ name, role, plant }) => setUsers((us) => [...us, { id: `u${Date.now()}`, name, role, plant, active: true }]), []);
-  const toggleUser = useCallback((id) => setUsers((us) => us.map((u) => (u.id === id ? { ...u, active: !u.active } : u))), []);
+  const addUser = useCallback(({ name, role, plant }) => { log(`Added user ${name} (${role})`); setUsers((us) => [...us, { id: `u${Date.now()}`, name, role, plant, active: true }]); }, [log]);
+  const toggleUser = useCallback((id) => { const u = users.find((x) => x.id === id); if (!u) return; log(`${u.active ? 'Disabled' : 'Enabled'} user ${u.name}`); setUsers((us) => us.map((x) => (x.id === id ? { ...x, active: !x.active } : x))); }, [users, log]);
 
   const saveSettings = useCallback(async (values) => {
     if (isLive) await apiSave(values);
     setSettings((s) => ({ ...s, ...values }));
-  }, []);
+    log('Changed limits and targets');
+  }, [log]);
 
   const getSeries = useCallback((range) => (isLive ? fetchSeries(range, link.today || new Date().toISOString().slice(0, 10)) : Promise.resolve(demoSeries(range, now))), [link.today, now]);
 
@@ -111,8 +124,8 @@ export function AppProvider({ children }) {
   const shownPlants = useMemo(() => (isLive ? plants : plants.map((p) => ({ ...p, machines: p.machines.map((m) => ({ ...m, alerts: alerts.filter((a) => a.machine === m.name).length })) }))), [plants, alerts]);
   const value = useMemo(() => ({
     isLive, theme, setTheme, session, login, logout, plants: shownPlants, alerts, reasons, users, settings, link, frame, now, isAdmin,
-    addPlant, addMachine, rotateKey, addUser, toggleUser, saveSettings, getSeries,
-  }), [theme, setTheme, session, login, logout, shownPlants, alerts, reasons, users, settings, link, frame, now, isAdmin, addPlant, addMachine, rotateKey, addUser, toggleUser, saveSettings, getSeries]);
+    addPlant, addMachine, rotateKey, addUser, toggleUser, saveSettings, getSeries, activity, exportsList, requestExport, decideExport,
+  }), [activity, exportsList, requestExport, decideExport, theme, setTheme, session, login, logout, shownPlants, alerts, reasons, users, settings, link, frame, now, isAdmin, addPlant, addMachine, rotateKey, addUser, toggleUser, saveSettings, getSeries]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
