@@ -18,7 +18,7 @@ export default function Plants() {
   return (
     <>
       <PageHead eyebrow="Client directory" title="Client plants" sub={`${plants.length} site${plants.length === 1 ? '' : 's'} · ${s.total} machine${s.total === 1 ? '' : 's'} · ${s.running} running`}
-        actions={isAdmin && !isLive && <><Btn to="/registry">Manage plants</Btn><Btn to="/registry" variant="primary" icon={Plus}>Add plant</Btn></>} />
+        actions={isAdmin && <><Btn to="/registry">Manage plants</Btn><Btn to="/registry" variant="primary" icon={Plus}>Add plant</Btn></>} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Mini label="Total plants" value={plants.length} /><Mini label="Machines" value={s.total} /><Mini label="Running" value={`${s.running} / ${s.total}`} /><Mini label="Production today" value={num(s.production)} unit="t" />
       </div>
