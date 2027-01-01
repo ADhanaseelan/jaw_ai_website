@@ -27,7 +27,8 @@ export default function Reports() {
   const [machineId, setMachineId] = useState('all');
   const [notice, setNotice] = useState('');
   const [dateErr, setDateErr] = useState('');
-  const { data, loading, error } = useSeries(period);
+  const scopedPlant = plantId !== 'all' ? plantId : machineId !== 'all' ? plants.find(p=>p.machines.some(m=>m.id===machineId))?.id : null;
+  const { data, loading, error } = useSeries(period,{plantId:scopedPlant,machineId:machineId==='all'?null:machineId});
 
   const allMachines = plants.flatMap((p) => p.machines.map((m) => ({ ...m, plantId: p.id, plantName: p.name })));
   const usePlant = mode === 'plant' || mode === 'custom';
@@ -43,8 +44,8 @@ export default function Reports() {
   const shownAlerts = alerts.filter((a) => shownNames.has(a.machine));
   const s = summarize(shown, shownAlerts);
   const isToday = period.from === today && period.to === today;
-  const factor = data && !isToday ? data.totals.tonnes / (summarize(plants, alerts).production || 1) : 1;
-  const rangeTonnes = Math.round(s.production * factor);
+  // Only backend report totals are valid for a historical range; never extrapolate from today's telemetry.
+  const rangeTonnes = data?.totals?.tonnes ?? null;
   const label = isToday ? 'Today' : period.from === period.to ? period.from : `${period.from} to ${period.to}`;
   const grouped = mode === 'plant' || (mode === 'custom' && order === 'pm');
   const modeLabel = mode === 'plant' ? 'Plant-wise' : mode === 'machine' ? 'Machine-wise' : `Custom: ${order === 'pm' ? 'Plant to machine' : 'Machine to plant'}`;
