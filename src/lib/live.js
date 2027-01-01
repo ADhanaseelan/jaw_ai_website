@@ -180,39 +180,106 @@ export const updateProfileRemote = async data => request('/api/auth/profile',{me
 export const fetchProfile = async () => request('/api/auth/profile');
 
 // /ws/app is for JSON snapshots only. Camera frames require the scoped camera socket.
+// Receive WebSocket snapshots, with authenticated REST polling when WS is down.
+// A successful HTTP snapshot is real telemetry, not a demo or fabricated fallback.
 export function connectLive({onSnapshot,onLost}) {
-  let stopped=false, socket=null, backoff=1000,timeout=null,watchdog=null,seq=0;
-  const close = () => { try{socket?.close()}catch{};socket=null; };
-  const schedule = message => {
-    if(stopped)return;
-    seq++;clearTimeout(watchdog);close();onLost(message);
-    clearTimeout(timeout);timeout=setTimeout(connect,backoff);backoff=Math.min(backoff*2,15000);
+  let stopped=false;
+  let socket=null;
+  let watchdog=null;
+  let reconnect=null;
+  let pollTimer=null;
+  let inFlight=false;
+  let lastGood=0;
+  let generation=0;
+  let delay=1000;
+  let wsHealthy=false;
+
+  const clearWatchdog=()=>{clearTimeout(watchdog);watchdog=null;};
+  const takeSnapshot=(snapshot)=>{
+    const parsed=snapshot?.type==='snapshot'?snapshot:{type:'snapshot',data:snapshot};
+    if(!Array.isArray(parsed.data?.plants)||!Array.isArray(parsed.data?.alerts))
+      throw Error('Invalid API snapshot');
+    onSnapshot(parsed);
+    lastGood=Date.now();
   };
-  function connect() {
-    if(stopped||!getToken())return;
-    const id=++seq;
-    try{socket=new WebSocket(configured().replace(/^http/,'ws')+'/ws/app');}
-    catch{schedule('Cannot open live connection.');return;}
-    const arm=()=>{clearTimeout(watchdog);watchdog=setTimeout(()=>id===seq&&schedule('Live readings timed out.'),9000);};
-    arm();
-    socket.onopen=()=>{if(id===seq)socket.send(JSON.stringify({token:getToken()}));};
-    socket.onmessage=e=>{
-      if(stopped||id!==seq||typeof e.data!=='string')return;
-      try{
-        const parsed=JSON.parse(e.data);
-        if(parsed.type!=='snapshot'||!Array.isArray(parsed.data?.plants))throw Error('Invalid snapshot');
-        backoff=1000;arm();onSnapshot(parsed);
-      }catch{schedule('Invalid live snapshot. Reconnecting.');}
-    };
-    socket.onclose=e=>{
-      if(stopped||id!==seq)return;
-      if(e.code===4401){seq++;clearTimeout(watchdog);clearToken();onExpired();return;}
-      schedule('Live connection lost. Reconnecting.');
-    };
-    socket.onerror=()=>{ /* onclose handles retry */ };
+
+  async function poll(){
+    if(stopped||inFlight||!getToken())return;
+    inFlight=true;
+    try{
+      const snapshot=await request('/api/live');
+      if(!stopped&&!wsHealthy)takeSnapshot(snapshot);
+    }catch(err){
+      if(!stopped&&Date.now()-lastGood>14000)
+        onLost(err?.message || 'Cannot load readings from AWS backend.');
+    }finally{inFlight=false;}
   }
-  connect();
-  return ()=>{stopped=true;seq++;clearTimeout(timeout);clearTimeout(watchdog);close();};
+
+  function retry(message){
+    if(stopped)return;
+    generation++;
+    wsHealthy=false;
+    clearWatchdog();
+    try{socket?.close();}catch{}
+    socket=null;
+    // Don't erase a freshly received real HTTP snapshot when only WS fails.
+    if(Date.now()-lastGood>14000)onLost(message);
+    clearTimeout(reconnect);
+    reconnect=setTimeout(openSocket,delay);
+    delay=Math.min(delay*2,20000);
+    // REST polling continues independently of websocket.
+    void poll();
+  }
+
+  function arm(g){
+    clearWatchdog();
+    watchdog=setTimeout(()=>{
+      if(!stopped&&g===generation)retry('WebSocket timed out; checking REST API.');
+    },9000);
+  }
+
+  function openSocket(){
+    if(stopped||!getToken())return;
+    const g=++generation;
+    try{socket=new WebSocket(configured().replace(/^http/,'ws')+'/ws/app');}
+    catch{retry('WebSocket unavailable; checking REST API.');return;}
+    arm(g);
+    socket.onopen=()=>{
+      if(!stopped&&g===generation)socket.send(JSON.stringify({token:getToken()}));
+    };
+    socket.onmessage=evt=>{
+      if(stopped||g!==generation||typeof evt.data!=='string')return;
+      try{
+        const parsed=JSON.parse(evt.data);
+        if(parsed?.type!=='snapshot')throw Error('Invalid WebSocket event');
+        takeSnapshot(parsed);
+        wsHealthy=true;
+        delay=1000;
+        arm(g);
+      }catch{retry('Invalid WebSocket snapshot; checking REST API.');}
+    };
+    socket.onclose=evt=>{
+      if(stopped||g!==generation)return;
+      if(evt.code===4401){
+        generation++;clearWatchdog();clearToken();onExpired();return;
+      }
+      retry('WebSocket disconnected; checking REST API.');
+    };
+    socket.onerror=()=>{/* close or timeout handles retry */};
+  }
+
+  // REST starts at once, so a blocked WS upgrade can't blank the dashboard.
+  void poll();
+  pollTimer=setInterval(()=>{
+    // Only poll when WS isn't providing fresh events.
+    if(!wsHealthy||Date.now()-lastGood>8000)void poll();
+  },5000);
+  openSocket();
+  return()=>{
+    stopped=true;generation++;clearWatchdog();
+    clearTimeout(reconnect);clearInterval(pollTimer);
+    try{socket?.close();}catch{}
+  };
 }
 export function connectCamera(pid,mid,{onFrame,onLost}) {
   let stopped=false,ws=null,timer=null,expiry=null,seq=0,lastUrl=null;
