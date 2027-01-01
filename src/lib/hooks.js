@@ -2,16 +2,16 @@ import { useEffect, useState } from 'react';
 import { useApp } from './store';
 
 /** Production / runtime per bucket for 'today' | 'week' | 'month'. */
-export function useSeries(range) {
+export function useSeries(range, scope = {}) {
   const { getSeries, plants } = useApp();
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const ready = plants.length > 0;
-  const key = typeof range === 'string' ? range : `${range.from}_${range.to}`;
+  const key = (typeof range === 'string' ? range : `${range.from}_${range.to}`) + `_${scope.plantId||''}_${scope.machineId||''}`;
   useEffect(() => {
     if (!ready) return undefined;
     let dead = false;
     setState((s) => ({ ...s, loading: true, error: '' }));
-    Promise.resolve(getSeries(range))
+    Promise.resolve(getSeries(range,scope))
       .then((data) => !dead && setState({ loading: false, error: '', data }))
       .catch((e) => !dead && setState({ loading: false, error: e.message, data: null }));
     return () => { dead = true; };
