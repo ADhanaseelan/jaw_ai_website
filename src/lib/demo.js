@@ -50,6 +50,22 @@ const TODAY_DOWN = [0.1, 0, 0.1, 0.2, 0, 0.4];
 
 /** Production and runtime per bucket. range: 'today' | 'week' | 'month'. */
 export function demoSeries(range, now = new Date()) {
+  if (typeof range === 'object') {
+    const day = (x) => new Date(`${x}T00:00:00Z`);
+    const todayStr = now.toISOString().slice(0, 10);
+    if (range.from === range.to && range.to === todayStr) return demoSeries('today', now);
+    const n = Math.round((day(range.to) - day(range.from)) / 864e5) + 1;
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+      const d = new Date(day(range.from).getTime() + i * 864e5); const full = d.toISOString().slice(0, 10);
+      const rnd = seeded(Number(full.replace(/-/g, '')) % 9973);
+      const isToday = full === todayStr;
+      rows.push({ key: n <= 7 ? d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' }) : full.slice(8), full,
+        tonnes: isToday ? 1635 : Math.round(1900 + rnd() * 750), run: isToday ? 9.2 : +(24 + rnd() * 4).toFixed(1), down: isToday ? 0.8 : +(rnd() * 3).toFixed(1) });
+    }
+    const sum = (k) => +rows.reduce((a, r) => a + r[k], 0).toFixed(1);
+    return { rows, totals: { tonnes: sum('tonnes'), run: sum('run'), down: sum('down') }, unit: 'day' };
+  }
   if (range === 'today') {
     const rows = TODAY_T.map((t, i) => ({ key: `${String(7 + i).padStart(2, '0')}:00`, tonnes: t, run: TODAY_RUN[i], down: TODAY_DOWN[i] }));
     return { rows, totals: { tonnes: 1635, run: 9.2, down: 0.8 }, unit: 'hour' };

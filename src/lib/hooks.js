@@ -6,6 +6,7 @@ export function useSeries(range) {
   const { getSeries, plants } = useApp();
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const ready = plants.length > 0;
+  const key = typeof range === 'string' ? range : `${range.from}_${range.to}`;
   useEffect(() => {
     if (!ready) return undefined;
     let dead = false;
@@ -16,7 +17,7 @@ export function useSeries(range) {
     return () => { dead = true; };
     // Re-fetch when the range changes or the first data arrives; not on every live tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [range, ready]);
+  }, [key, ready]);
   return state;
 }
 

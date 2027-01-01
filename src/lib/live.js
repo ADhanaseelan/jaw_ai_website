@@ -47,10 +47,13 @@ export const saveSettings = (values) => request('/api/settings', { method: 'PUT'
 
 const iso = (d) => d.toISOString().slice(0, 10);
 /** Production per hour (today) or per day (week / month) from the server's report endpoint. */
-export async function fetchSeries(range, today) {
-  const end = new Date(`${today}T00:00:00Z`);
-  const start = new Date(end);
-  start.setUTCDate(end.getUTCDate() - (range === 'week' ? 6 : range === 'month' ? 29 : 0));
+export async function fetchSeries(rangeIn, today) {
+  let range = rangeIn; let end = new Date(`${today}T00:00:00Z`); let start = new Date(end);
+  if (typeof rangeIn === 'object') {
+    start = new Date(`${rangeIn.from}T00:00:00Z`); end = new Date(`${rangeIn.to}T00:00:00Z`);
+    const n = Math.round((end - start) / 864e5) + 1;
+    range = n === 1 ? 'today' : n <= 7 ? 'week' : 'month';
+  } else start.setUTCDate(end.getUTCDate() - (range === 'week' ? 6 : range === 'month' ? 29 : 0));
   const mode = range === 'today' ? 'Day' : range === 'week' ? 'Week' : 'Month';
   const r = await (await request(`/api/reports?mode=${mode}&start=${iso(start)}&end=${iso(end)}`)).json();
   const total = r.rows.reduce((a, x) => a + x.tonnes, 0);
