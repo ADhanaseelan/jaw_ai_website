@@ -168,6 +168,16 @@ export async function fetchSeries(rangeIn,todayInput,scope={}) {
     key:days===1?r.full:days<=7?new Date(r.full+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'short',timeZone:'UTC'}):r.full.slice(5)}));
   return {rows:enriched,totals,unit:days===1?'day':'day',reasons:[]};
 }
+
+// Server-persisted approvals; frontend never simulates an approved operation.
+// The response includes a one-time ingest key only after machine approval.
+export const fetchApprovals = async () => (await request('/api/admin/approvals')).requests || [];
+export const submitApproval = async (kind, payload) =>
+  request('/api/admin/approvals',{method:'POST',body:JSON.stringify({kind,payload})});
+export const reviewApproval = async (id, decision, note) =>
+  request('/api/admin/approvals/'+encodeURIComponent(id)+'/review',{
+    method:'POST',body:JSON.stringify({decision,note})
+  });
 export const fetchUsers = async () => (await request('/api/admin/users')).users || [];
 export const fetchActivity = async () => (await request('/api/admin/activity')).events || [];
 export const createPlantRemote = async data => request('/api/admin/plants',{method:'POST',body:JSON.stringify(data)});
