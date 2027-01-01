@@ -137,9 +137,9 @@ function TopBar({ onMenu }) {
         <span className="hidden items-center gap-2 rounded-full border border-line bg-card px-4 py-2 text-sm font-semibold xl:flex"><CalendarDays size={16} aria-hidden />{longDate(now)}</span>
         <ThemeToggle />
         <span className={cx('flex h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold sm:px-4', !isLive ? 'bg-warn-bg text-warn' : connected ? 'bg-ok-bg text-ok' : 'bg-bad-bg text-bad')}
-          title={isLive ? (connected ? 'Server connected' : link.error || 'Reconnecting') : 'Sample data, no server connected'}>
+          title={connected ? 'Server connected' : link.error || 'Reconnecting'}>
           {connected ? <Wifi size={16} aria-hidden /> : <WifiOff size={16} aria-hidden />}
-          <span className="hidden sm:inline">{!isLive ? 'Demo data' : connected ? 'Server connected' : 'Reconnecting'}</span>
+          <span className="hidden sm:inline">{connected ? 'Server connected' : 'Reconnecting'}</span>
         </span>
         <Link to="/alerts" aria-label={`Alerts, ${active} active`} className="relative flex h-11 w-11 items-center justify-center rounded-full border border-line bg-card">
           <Bell size={18} aria-hidden />{active > 0 && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-bad ring-2 ring-card" />}
