@@ -39,7 +39,8 @@ export default function Dashboard() {
   const topPlant = [...plants].sort((a, b) => b.machines.reduce((x, m) => x + (m.production || 0), 0) - a.machines.reduce((x, m) => x + (m.production || 0), 0))[0];
 
   if (isLive && !plants.length) {
-    return <Card className="py-16 text-center"><div className="font-display text-xl font-bold">{link.error ? 'Waiting for the server' : 'Loading live data...'}</div><p className="mt-2 text-sm text-mute">{link.error || 'Connecting to the server.'}</p></Card>;
+    const message=link.connected?'No registered plants in this account':link.error||'Connecting to AWS backend...';
+    return <Card className="py-16 text-center"><div className="font-display text-xl font-bold">{message}</div><p className="mt-2 text-sm text-mute">{link.connected?'Register plants in Plants & machines to begin monitoring.':'Live readings will appear when the server responds.'}</p></Card>;
   }
 
   return (
@@ -47,7 +48,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Kpi icon={Factory} label="Total plants" value={plants.length} note="Tap to see plants" onClick={() => setList('plants')} />
         <Kpi icon={Activity} label="Running machines" value={`${s.running} / ${s.total}`} note={`${s.stopped + s.offline} not running · tap to see`} onClick={() => setList('running')} />
-        <Kpi icon={AlertTriangle} label="Active alerts" value={s.activeAlerts.length} note={`${alarms} alarm${alarms === 1 ? '' : 's'} · ${warnings} warning${warnings === 1 ? '' : 's'}`} to="/alerts" />
+        <Kpi icon={AlertTriangle} label="Alerts today" value={s.activeAlerts.length} note={`${alarms} alarm${alarms === 1 ? '' : 's'} · ${warnings} warning${warnings === 1 ? '' : 's'}`} to="/alerts" />
         <Kpi icon={Clock} label="Runtime today" value={num(s.runtime, 1)} unit="h" note="Machine-hours, all plants" />
       </div>
 
@@ -66,7 +67,7 @@ export default function Dashboard() {
             </ul>
           </div>
           <div className="mt-auto flex flex-col gap-3 rounded-2xl bg-soft p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-            <span>{stopped ? `${stopped.name} stopped at ${stopped.since}${stopped.stopReason ? `: ${stopped.stopReason.toLowerCase()}` : ''}.` : 'All machines are running normally.'}</span>
+            <span>{stopped ? `${stopped.name} stopped at ${stopped.since}${stopped.stopReason ? `: ${stopped.stopReason.toLowerCase()}` : ''}.` : s.total===0?'No machines registered.':s.offline>0?'Some machines are offline.':'No stopped machines reported.'}</span>
             {stopped && <Btn variant="primary" to={`/plants/${stoppedPlant.id}/machines/${stopped.id}`} className="self-start sm:self-auto">Check machines</Btn>}
           </div>
         </Card>
