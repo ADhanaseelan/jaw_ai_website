@@ -105,7 +105,7 @@ export default function Registry() {
               <p className="text-xs text-mute">Machine photos are not supported by the registration API.</p>
             </>)}
           {err && <p role="alert" className="rounded-xl bg-bad-bg px-3.5 py-2.5 text-sm text-bad">{err}</p>}
-          <div className="flex justify-end gap-2.5 pt-2"><Btn onClick={() => setDlg(null)}>Cancel</Btn><Btn variant="primary" disabled={busy} type="submit">{dlg?.edit ? 'Save changes' : dlg?.type === 'plant' ? 'Save plant' : 'Save machine'}</Btn></div>
+          <div className="flex justify-end gap-2.5 pt-2"><Btn onClick={() => setDlg(null)}>Cancel</Btn><Btn variant="primary" disabled={busy} type="submit">{dlg?.edit ? 'Save changes' : 'Request approval'}</Btn></div>
         </form>
       </Modal>
       <Modal open={dlg?.type === 'key'} onClose={() => setDlg(null)} title="Approved machine gateway key">
