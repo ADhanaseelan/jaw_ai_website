@@ -89,7 +89,7 @@ export default function Settings() {
                       <span className="text-mute">{a.by} · {new Date(a.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                     </li>))}
                   {!activity.length && <li className="py-4 text-center text-sm text-mute">No changes yet.</li>}
-                </ul>))}
+                </ul>)}
             </Card>)}
         </div>
 
