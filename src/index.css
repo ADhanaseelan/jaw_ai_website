@@ -32,6 +32,27 @@ button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 6px; }
 ::selection { background: rgb(var(--brand) / .6); }
 .tabular { font-variant-numeric: tabular-nums; }
+/* Login page motion */
+@keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+@keyframes kenburns { from { transform: scale(1.04); } to { transform: scale(1.14) translate(-1.5%, -1%); } }
+@keyframes drift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+@keyframes pulseDot { 0% { box-shadow: 0 0 0 0 rgb(23 128 61 / .55); } 100% { box-shadow: 0 0 0 10px rgb(23 128 61 / 0); } }
+@keyframes growBar { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes shine { from { transform: translateX(-120%) skewX(-20deg); } to { transform: translateX(260%) skewX(-20deg); } }
+.anim-rise { animation: rise .7s cubic-bezier(.2,.8,.2,1) both; }
+.anim-up { animation: fadeUp .6s cubic-bezier(.2,.8,.2,1) both; }
+.anim-float { animation: float 5s ease-in-out infinite; }
+.anim-float-slow { animation: float 6.5s ease-in-out 1s infinite; }
+.anim-kenburns { animation: kenburns 18s ease-in-out infinite alternate; }
+.anim-drift { background-size: 220% 220%; animation: drift 16s ease-in-out infinite; }
+.anim-pulse { animation: pulseDot 1.6s ease-out infinite; }
+.anim-bar { transform-origin: bottom; animation: growBar .8s cubic-bezier(.2,.8,.2,1) both; }
+.btn-shine { position: relative; overflow: hidden; }
+.btn-shine::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .55), transparent); transform: translateX(-120%) skewX(-20deg); }
+.btn-shine:hover::after { animation: shine .9s ease; }
+
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* Printing the Reports page ("Download PDF") */

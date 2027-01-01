@@ -7,52 +7,33 @@ import { useTitle } from '../lib/hooks';
 
 const inputCls = 'min-h-[48px] w-full rounded-xl border border-transparent bg-soft px-4 text-base text-ink placeholder:text-mute/70 focus:border-accent focus:bg-card focus:outline-none dark:bg-track';
 
+const BARS = [38, 62, 50, 78, 66, 92];
 function Scene() {
   return (
-    <svg viewBox="0 0 400 420" className="h-auto w-full max-w-[34rem]" role="img" aria-label="Crusher with live production and status cards">
-      <ellipse cx="200" cy="372" rx="170" ry="16" className="fill-ink/10" />
-      {/* legs + body */}
-      <rect x="138" y="318" width="26" height="54" rx="6" fill="#2A2412" />
-      <rect x="236" y="318" width="26" height="54" rx="6" fill="#2A2412" />
-      <rect x="124" y="224" width="152" height="104" rx="14" fill="#3A3118" />
-      <rect x="138" y="240" width="124" height="14" rx="7" fill="#FFDB5C" />
-      <rect x="138" y="264" width="80" height="8" rx="4" fill="#FFDB5C" opacity=".45" />
-      {/* hopper */}
-      <polygon points="100,140 300,140 262,228 138,228" fill="#FFDB5C" />
-      <polygon points="100,140 300,140 292,158 108,158" fill="#F5B912" />
-      <polygon points="150,118 176,104 200,122 182,142 154,140" fill="#B9A06A" />
-      <polygon points="196,110 226,98 250,118 236,142 204,140" fill="#8C7A52" />
-      <polygon points="170,150 196,138 222,150 212,170 180,170" fill="#A58F5E" />
-      {/* flywheel */}
-      <circle cx="292" cy="284" r="46" fill="#F5B912" />
-      <circle cx="292" cy="284" r="32" fill="#2A2412" />
-      <circle cx="292" cy="284" r="10" fill="#FFDB5C" />
-      {[0, 60, 120, 180, 240, 300].map((a) => (
-        <rect key={a} x="290" y="256" width="4" height="20" rx="2" fill="#FFDB5C" opacity=".7" transform={`rotate(${a} 292 284)`} />
-      ))}
-      {/* chute + rocks */}
-      <polygon points="132,322 84,372 156,372" fill="#2A2412" opacity=".85" />
-      <circle cx="74" cy="362" r="11" fill="#8C7A52" /><circle cx="96" cy="366" r="9" fill="#B9A06A" /><circle cx="58" cy="368" r="7" fill="#A58F5E" />
-      {/* status card */}
-      <g>
-        <rect x="14" y="30" width="176" height="78" rx="18" className="fill-card stroke-line" strokeWidth="1.5" />
-        <circle cx="38" cy="54" r="6" fill="#17803D" />
-        <text x="52" y="58" className="fill-ink" fontSize="13" fontWeight="600">Crusher 01 · Running</text>
-        <text x="30" y="92" className="fill-ink" fontSize="24" fontWeight="700">1,635 <tspan fontSize="13" fontWeight="500" className="fill-mute">t today</tspan></text>
-      </g>
-      {/* chart card */}
-      <g>
-        <rect x="212" y="50" width="174" height="84" rx="18" className="fill-card stroke-line" strokeWidth="1.5" />
-        <text x="228" y="74" className="fill-mute" fontSize="11" fontWeight="600" letterSpacing="1.2">PRODUCTION</text>
-        {[18, 34, 28, 46, 40, 56].map((h, i) => <rect key={i} x={230 + i * 24} y={122 - h} width="14" height={h} rx="5" fill={i === 5 ? '#FFDB5C' : '#F0E3A8'} />)}
-      </g>
-    </svg>
+    <div className="absolute inset-0 overflow-hidden">
+      <img src="./login-plant.jpg" alt="" className="anim-kenburns h-full w-full object-cover" draggable="false" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#1B1606]/85 via-[#1B1606]/15 to-[#FFDB5C]/25" />
+      <div className="anim-float absolute left-5 top-6 rounded-2xl border border-white/40 bg-white/90 px-4 py-3 shadow-xl backdrop-blur lg:left-8 lg:top-8 dark:bg-[#151515]/90 dark:border-white/10">
+        <div className="flex items-center gap-2 text-sm font-semibold"><span className="anim-pulse h-2.5 w-2.5 rounded-full bg-ok" />Crusher 01 · Running</div>
+        <div className="mt-1 font-display text-2xl font-bold tabular">1,635 <span className="font-sans text-xs font-medium text-mute">t today</span></div>
+      </div>
+      <div className="anim-float-slow absolute right-5 top-28 w-40 rounded-2xl border border-white/40 bg-white/90 p-3 shadow-xl backdrop-blur lg:right-8 lg:top-32 dark:bg-[#151515]/90 dark:border-white/10">
+        <div className="text-[10px] font-bold uppercase tracking-[.14em] text-mute">Production</div>
+        <div className="mt-2 flex h-14 items-end gap-1.5">
+          {BARS.map((h, i) => <span key={i} className="anim-bar flex-1 rounded-md" style={{ height: `${h}%`, animationDelay: `${0.6 + i * 0.1}s`, background: i === BARS.length - 1 ? '#FFDB5C' : '#F0E3A8' }} />)}
+        </div>
+      </div>
+      <div className="absolute inset-x-0 bottom-0 p-6 text-white lg:p-10">
+        <h2 className="anim-up font-display text-2xl font-semibold lg:text-3xl" style={{ animationDelay: '.5s' }}>Every crusher, live.</h2>
+        <p className="anim-up mt-2 max-w-sm text-sm text-white/85" style={{ animationDelay: '.65s' }}>Production, runtime, alerts and camera for all your plants in one place.</p>
+      </div>
+    </div>
   );
 }
 
 export default function Login() {
   useTitle('Sign in');
-  const { session, login, isLive } = useApp();
+  const { session, login } = useApp();
   const navigate = useNavigate();
   const [f, setF] = useState({ u: '', p: '', remember: true });
   const [show, setShow] = useState(false);
@@ -69,15 +50,14 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#FFF6D6] via-[#FFDB5C] to-[#F5A623] p-3 sm:p-6 dark:from-[#0A0A0A] dark:via-[#1B1606] dark:to-[#5A4300]">
-      <div className="grid w-full max-w-[68rem] overflow-hidden rounded-[1.75rem] bg-card shadow-[0_30px_80px_-20px_rgba(60,40,0,.45)] md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] md:rounded-[2.25rem] 3xl:max-w-[80rem]">
+    <div className="flex min-h-screen items-center justify-center anim-drift bg-gradient-to-br from-[#FFF6D6] via-[#FFDB5C] to-[#F5A623] p-3 sm:p-6 dark:from-[#0A0A0A] dark:via-[#1B1606] dark:to-[#5A4300]">
+      <div className="anim-rise grid w-full max-w-[68rem] overflow-hidden rounded-[1.75rem] bg-card shadow-[0_30px_80px_-20px_rgba(60,40,0,.45)] md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] md:rounded-[2.25rem] 3xl:max-w-[80rem]">
         <main className="flex items-center px-6 py-10 sm:px-12 sm:py-14 lg:px-16">
           <form onSubmit={submit} className="mx-auto w-full max-w-sm" noValidate>
-            <Logo className="h-12 sm:h-14" />
-            <p className="mt-8 text-sm font-medium text-mute">Welcome back</p>
-            <h1 className="mt-1 font-display text-4xl font-bold sm:text-5xl">Log In</h1>
-            {!isLive && <p className="mt-4 rounded-xl bg-warn-bg px-4 py-3 text-sm text-warn">Demo mode: sample data, any username and password works.</p>}
-            <div className="mt-7 space-y-5">
+            <div className="anim-up"><Logo className="h-12 sm:h-14" /></div>
+            <p className="anim-up mt-8 text-sm font-medium text-mute" style={{ animationDelay: '.1s' }}>Welcome back</p>
+            <h1 className="anim-up mt-1 font-display text-4xl font-bold sm:text-5xl" style={{ animationDelay: '.18s' }}>Log In</h1>
+            <div className="anim-up mt-7 space-y-5" style={{ animationDelay: '.3s' }}>
               <label className="block text-sm font-medium">Username
                 <input className={cx(inputCls, 'mt-2')} value={f.u} onChange={(e) => setF({ ...f, u: e.target.value })} autoComplete="username" autoFocus placeholder="Enter your username" />
               </label>
@@ -94,17 +74,13 @@ export default function Login() {
             </div>
             {err && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{err}</p>}
             <button type="submit" disabled={busy}
-              className="mt-6 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-brand px-8 text-sm font-bold uppercase tracking-wider text-on-brand shadow-[0_8px_20px_-8px_rgba(245,185,18,.9)] transition hover:brightness-95 disabled:opacity-60 sm:w-auto sm:min-w-[11rem]">
-              {busy ? 'Signing in...' : 'Login'}<ArrowRight size={18} aria-hidden />
+              style={{ animationDelay: '.45s' }} className="anim-up btn-shine group mt-6 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-brand px-8 text-sm font-bold uppercase tracking-wider text-on-brand shadow-[0_8px_20px_-8px_rgba(245,185,18,.9)] transition hover:brightness-95 disabled:opacity-60 sm:w-auto sm:min-w-[11rem]">
+              {busy ? 'Signing in...' : 'Login'}<ArrowRight size={18} aria-hidden className="transition group-hover:translate-x-1" />
             </button>
-            <p className="mt-8 flex items-start gap-2 text-xs text-mute"><ShieldCheck size={16} className="mt-px shrink-0" aria-hidden />Monitoring only. This website never sends commands to a machine. Forgot your password? Ask your admin.</p>
+            <p className="anim-up mt-8 flex items-start gap-2 text-xs text-mute" style={{ animationDelay: '.6s' }}><ShieldCheck size={16} className="mt-px shrink-0" aria-hidden />Monitoring only. This website never sends commands to a machine. Forgot your password? Ask your admin.</p>
           </form>
         </main>
-        <aside className="relative hidden flex-col items-center justify-center bg-soft p-8 md:flex lg:p-12 dark:bg-[#211A05]" aria-hidden>
-          <Scene />
-          <h2 className="mt-4 text-center font-display text-2xl font-semibold lg:text-3xl">Every crusher, live.</h2>
-          <p className="mt-2 max-w-xs text-center text-sm text-mute">Production, runtime, alerts and camera for all your plants in one place.</p>
-        </aside>
+        <aside className="relative hidden min-h-[32rem] bg-[#1B1606] md:block" aria-hidden><Scene /></aside>
       </div>
     </div>
   );
