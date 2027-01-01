@@ -71,7 +71,8 @@ const imagePath = src => {
   // API returns site-relative image assets. Preserve them for the frontend host;
   // never load sensitive API URLs or invent a machine photo.
   if (typeof src !== 'string' || !src.startsWith('/') || src.startsWith('//')) return '';
-  return src;
+  const base=import.meta.env?.BASE_URL || '/';
+  return base.replace(/\/?$/, '/') + src.replace(/^\//,'');
 };
 export function mapSnapshot(packet) {
   const s = packet?.type === 'snapshot' ? packet.data : packet;
