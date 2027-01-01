@@ -10,15 +10,24 @@ export default function Registry() {
   const [del, setDel] = useState(null); // {plant} or {plant, machine}
   const [q, setQ] = useState('');
   const [dlg, setDlg] = useState(null); // {type:'plant'|'machine'|'key', plantId?, machine?, key?}
-  const [f, setF] = useState({ name: '', city: '', role: 'Primary', protocol: 'PLC' });
-  const open = (d) => { setF({ name: '', city: '', role: 'Primary', protocol: 'PLC' }); setDlg(d); };
+  const blank = { code: '', name: '', client: '', district: '', logo: 'Nithil / default', type: '', camera: '', source: 'Direct Modbus PLC / AI' };
+  const [f, setF] = useState(blank);
+  const [err, setErr] = useState('');
+  const open = (d) => { setF(blank); setErr(''); setDlg(d); };
   const list = plants.map((p) => ({ ...p, machines: p.machines.filter((m) => !q || `${p.name} ${m.name} ${m.code}`.toLowerCase().includes(q.toLowerCase()) || p.name.toLowerCase().includes(q.toLowerCase())) }))
     .filter((p) => !q || p.machines.length || p.name.toLowerCase().includes(q.toLowerCase()));
   const submit = (e) => {
     e.preventDefault();
-    if (!f.name.trim()) return;
-    if (dlg.type === 'plant') addPlant({ name: f.name.trim(), city: f.city.trim() });
-    else addMachine(dlg.plantId, { name: f.name.trim(), role: f.role, protocol: f.protocol });
+    const code = f.code.trim(); const name = f.name.trim();
+    if (!code || !name) return setErr(dlg.type === 'plant' ? 'Enter the plant ID and the plant name.' : 'Enter the machine ID and the machine name.');
+    const same = (x) => x.toLowerCase() === code.toLowerCase();
+    if (dlg.type === 'plant') {
+      if (plants.some((p) => same(p.code || ''))) return setErr('This plant ID is already used.');
+      addPlant({ code, name, client: f.client.trim(), district: f.district.trim(), logo: f.logo });
+    } else {
+      if (plants.some((p) => p.machines.some((m) => same(m.code || '')))) return setErr('This machine ID is already used.');
+      addMachine(dlg.plantId, { code, name, type: f.type.trim(), camera: f.camera.trim(), source: f.source });
+    }
     setDlg(null);
   };
   return (
@@ -37,7 +46,7 @@ export default function Registry() {
             <div key={p.id} className="rounded-2xl border border-line p-3.5 sm:p-4">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand font-display font-bold text-on-brand">{'P' + (p.name.match(/\d+/)?.[0] ?? p.name[0])}</span>
-                <div className="min-w-0 flex-1"><div className="truncate font-bold">{p.name}</div><div className="truncate text-sm text-mute">{[p.code, p.city].filter(Boolean).join(' · ')}</div></div>
+                <div className="min-w-0 flex-1"><div className="truncate font-bold">{p.client ? `${p.name} · ${p.client}` : p.name}</div><div className="truncate text-sm text-mute">{[p.code, p.city].filter(Boolean).join(' · ')}</div></div>
                 {!isLive && <Btn icon={Plus} onClick={() => open({ type: 'machine', plantId: p.id })}>Add machine</Btn>}
                 {!isLive && <Btn icon={Trash2} className="!text-bad" aria-label={`Delete ${p.name}`} onClick={() => setDel({ plant: p })}>Delete</Btn>}
               </div>
@@ -58,17 +67,25 @@ export default function Registry() {
       </Card>
 
       <Modal open={dlg?.type === 'plant' || dlg?.type === 'machine'} onClose={() => setDlg(null)} title={dlg?.type === 'plant' ? 'Add plant' : 'Add machine'}>
-        <form onSubmit={submit} className="space-y-4">
-          <Field label={dlg?.type === 'plant' ? 'Plant name' : 'Machine name'} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
-          {dlg?.type === 'plant' ? <Field label="City" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder="Erode, TN" /> : (
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          {dlg?.type === 'plant' ? (
             <>
-              <SelectField label="Plant" value={dlg?.plantId} onChange={(e) => setDlg({ ...dlg, plantId: e.target.value })} options={plants.map((p) => ({ value: p.id, label: p.name }))} />
-              <div className="grid grid-cols-2 gap-3">
-                <SelectField label="Role" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} options={['Primary', 'Secondary']} />
-                <SelectField label="Connection" value={f.protocol} onChange={(e) => setF({ ...f, protocol: e.target.value })} options={['PLC', 'API']} />
-              </div>
+              <Field label="Plant ID" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder="plant-001" />
+              <Field label="Plant name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Registered plant" />
+              <Field label="Client / company" value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })} placeholder="Company name" />
+              <Field label="District" value={f.district} onChange={(e) => setF({ ...f, district: e.target.value })} placeholder="District" />
+              <SelectField label="Company logo" value={f.logo} onChange={(e) => setF({ ...f, logo: e.target.value })} options={['Nithil / default']} />
+            </>) : (
+            <>
+              <SelectField label="Plant" value={dlg?.plantId} onChange={(e) => setDlg({ ...dlg, plantId: e.target.value })} options={plants.map((p) => ({ value: p.id, label: p.client ? `${p.name} · ${p.client}` : p.name }))} />
+              <Field label="Machine ID" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder="crusher-01" />
+              <Field label="Machine name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Jaw Crusher 01" />
+              <Field label="Machine type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} placeholder="Primary crusher" />
+              <Field label="Camera ID (optional)" value={f.camera} onChange={(e) => setF({ ...f, camera: e.target.value })} placeholder="CAM-01" />
+              <SelectField label="Gateway source" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} options={['Direct Modbus PLC / AI', 'API gateway']} />
             </>)}
-          <div className="flex justify-end gap-2.5 pt-2"><Btn onClick={() => setDlg(null)}>Cancel</Btn><Btn variant="primary" type="submit">Save</Btn></div>
+          {err && <p role="alert" className="rounded-xl bg-bad-bg px-3.5 py-2.5 text-sm text-bad">{err}</p>}
+          <div className="flex justify-end gap-2.5 pt-2"><Btn onClick={() => setDlg(null)}>Cancel</Btn><Btn variant="primary" type="submit">{dlg?.type === 'plant' ? 'Save plant' : 'Save machine'}</Btn></div>
         </form>
       </Modal>
       <Modal open={dlg?.type === 'key'} onClose={() => setDlg(null)} title="New machine key">

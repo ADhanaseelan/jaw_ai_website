@@ -98,13 +98,11 @@ export function AppProvider({ children }) {
   const decideExport = useCallback((id, status) => setExports((e) => e.map((x) => (x.id === id ? { ...x, status } : x))), []);
 
   // ---- registry and users (demo only, the server has no endpoints for these yet) ----
-  const addPlant = useCallback(({ name, city }) => { log(`Added plant ${name}`); setPlants((ps) => {
-    const n = ps.length + 1;
-    return [...ps, { id: `p${Date.now()}`, name, city, code: `Plant-${String(n).padStart(3, '0')}`, target: 1000, power: 0, gateway: 'Offline', machines: [] }];
-  }); }, [log]);
-  const addMachine = useCallback((plantId, { name, role, protocol }) => { log(`Added machine ${name}`); setPlants((ps) => ps.map((p) => p.id !== plantId ? p : {
+  const addPlant = useCallback(({ code, name, client, district, logo }) => { log(`Added plant ${name}`); setPlants((ps) => [...ps,
+    { id: `p${Date.now()}`, name, client, city: district, logo, code: code || `Plant-${String(ps.length + 1).padStart(3, '0')}`, target: 1000, power: 0, gateway: 'Offline', machines: [] }]); }, [log]);
+  const addMachine = useCallback((plantId, { code, name, type, camera, source }) => { log(`Added machine ${name}`); setPlants((ps) => ps.map((p) => p.id !== plantId ? p : {
     ...p,
-    machines: [...p.machines, { id: `m${Date.now()}`, name, role, protocol, code: `CR-${String(p.machines.length + 1).padStart(2, '0')}`, status: 'Offline',
+    machines: [...p.machines, { id: `m${Date.now()}`, name, role: type, protocol: source, camera, code: code || `CR-${String(p.machines.length + 1).padStart(2, '0')}`, status: 'Offline',
       hz: null, reqHz: null, tph: null, runtime: 0, downtime: 0, production: 0, alerts: 0, mode: null, feeder: null, confidence: null, since: '--:--', updated: '--:--', stopReason: null }],
   })); }, [log]);
   const removeUser = useCallback((id) => { const u = users.find((x) => x.id === id); if (!u || u.you) return; log(`Deleted user ${u.name}`); setUsers((us) => us.filter((x) => x.id !== id)); }, [users, log]);
