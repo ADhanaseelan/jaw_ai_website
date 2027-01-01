@@ -123,7 +123,7 @@ export function AppProvider({children}){
     await refreshRegistry();
   },[refreshRegistry]);
   const addMachine=useCallback(async(pid,m)=>{
-    const result=await createMachineRemote(pid,{id:m.code,name:m.name,type:m.type||m.role||'Jaw Crusher',source:'api',camera_id:m.camera||null});
+    const result=await createMachineRemote(pid,{id:m.code,name:m.name,type:m.type||m.role||'Jaw Crusher',source:['plc','api'].includes(m.source)?m.source:'api',camera_id:m.camera||null});
     await refreshRegistry();
     return result; // ingest_key must only be shown at creation time; never logged.
   },[refreshRegistry]);
