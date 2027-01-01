@@ -150,3 +150,17 @@ export const Logo = ({ className = 'h-10' }) => (
     <img src="./logo-dark.png" alt="Nithil Innovations" className={cx('hidden w-auto dark:block', className)} />
   </>
 );
+
+/** "Are you sure?" pop-up for deleting something. */
+export function ConfirmDialog({ open, title = 'Delete', message, confirmLabel = 'Delete', onConfirm, onClose }) {
+  return (
+    <Modal open={open} onClose={onClose} title={title}>
+      <p className="text-sm text-mute">{message}</p>
+      <p className="mt-2 text-sm font-semibold text-bad">This cannot be undone.</p>
+      <div className="mt-5 flex justify-end gap-2.5">
+        <Btn onClick={onClose}>Cancel</Btn>
+        <button type="button" onClick={onConfirm} className="inline-flex min-h-[44px] items-center justify-center rounded-2xl bg-bad px-4 py-2 text-sm font-semibold text-white hover:brightness-95 sm:min-h-[40px]">{confirmLabel}</button>
+      </div>
+    </Modal>
+  );
+}

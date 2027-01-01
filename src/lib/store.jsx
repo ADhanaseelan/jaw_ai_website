@@ -107,6 +107,9 @@ export function AppProvider({ children }) {
     machines: [...p.machines, { id: `m${Date.now()}`, name, role, protocol, code: `CR-${String(p.machines.length + 1).padStart(2, '0')}`, status: 'Offline',
       hz: null, reqHz: null, tph: null, runtime: 0, downtime: 0, production: 0, alerts: 0, mode: null, feeder: null, confidence: null, since: '--:--', updated: '--:--', stopReason: null }],
   })); }, [log]);
+  const removeUser = useCallback((id) => { const u = users.find((x) => x.id === id); if (!u || u.you) return; log(`Deleted user ${u.name}`); setUsers((us) => us.filter((x) => x.id !== id)); }, [users, log]);
+  const removePlant = useCallback((id) => { const pl = plants.find((x) => x.id === id); if (!pl) return; log(`Deleted plant ${pl.name}`); setPlants((ps) => ps.filter((x) => x.id !== id)); }, [plants, log]);
+  const removeMachine = useCallback((plantId, id) => { const m = plants.find((x) => x.id === plantId)?.machines.find((x) => x.id === id); if (!m) return; log(`Deleted machine ${m.name}`); setPlants((ps) => ps.map((p) => (p.id !== plantId ? p : { ...p, machines: p.machines.filter((x) => x.id !== id) }))); }, [plants, log]);
   const rotateKey = useCallback(() => newKey(), []);
   const addUser = useCallback(({ name, role, plant }) => { log(`Added user ${name} (${role})`); setUsers((us) => [...us, { id: `u${Date.now()}`, name, role, plant, active: true }]); }, [log]);
   const toggleUser = useCallback((id) => { const u = users.find((x) => x.id === id); if (!u) return; log(`${u.active ? 'Disabled' : 'Enabled'} user ${u.name}`); setUsers((us) => us.map((x) => (x.id === id ? { ...x, active: !x.active } : x))); }, [users, log]);
@@ -124,8 +127,8 @@ export function AppProvider({ children }) {
   const shownPlants = useMemo(() => (isLive ? plants : plants.map((p) => ({ ...p, machines: p.machines.map((m) => ({ ...m, alerts: alerts.filter((a) => a.machine === m.name).length })) }))), [plants, alerts]);
   const value = useMemo(() => ({
     isLive, theme, setTheme, session, login, logout, plants: shownPlants, alerts, reasons, users, settings, link, frame, now, isAdmin,
-    addPlant, addMachine, rotateKey, addUser, toggleUser, saveSettings, getSeries, activity, exportsList, requestExport, decideExport,
-  }), [activity, exportsList, requestExport, decideExport, theme, setTheme, session, login, logout, shownPlants, alerts, reasons, users, settings, link, frame, now, isAdmin, addPlant, addMachine, rotateKey, addUser, toggleUser, saveSettings, getSeries]);
+    addPlant, addMachine, rotateKey, addUser, toggleUser, removeUser, removePlant, removeMachine, saveSettings, getSeries, activity, exportsList, requestExport, decideExport,
+  }), [removeUser, removePlant, removeMachine, activity, exportsList, requestExport, decideExport, theme, setTheme, session, login, logout, shownPlants, alerts, reasons, users, settings, link, frame, now, isAdmin, addPlant, addMachine, rotateKey, addUser, toggleUser, saveSettings, getSeries]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

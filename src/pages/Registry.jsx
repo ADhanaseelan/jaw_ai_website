@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Copy, HardDrive, KeyRound, Plus, Factory } from 'lucide-react';
+import { Copy, HardDrive, KeyRound, Plus, Factory, Trash2 } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { useTitle } from '../lib/hooks';
-import { Btn, Card, Empty, Field, Modal, PageHead, SearchInput, SectionTitle, SelectField, StatusChip, Tile } from '../components/ui';
+import { Btn, Card, ConfirmDialog, Empty, Field, Modal, PageHead, SearchInput, SectionTitle, SelectField, StatusChip, Tile } from '../components/ui';
 
 export default function Registry() {
   useTitle('Plants & machines');
-  const { plants, addPlant, addMachine, rotateKey, isLive } = useApp();
+  const { plants, addPlant, addMachine, rotateKey, removePlant, removeMachine, isLive } = useApp();
+  const [del, setDel] = useState(null); // {plant} or {plant, machine}
   const [q, setQ] = useState('');
   const [dlg, setDlg] = useState(null); // {type:'plant'|'machine'|'key', plantId?, machine?, key?}
   const [f, setF] = useState({ name: '', city: '', role: 'Primary', protocol: 'PLC' });
@@ -38,6 +39,7 @@ export default function Registry() {
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand font-display font-bold text-on-brand">{'P' + (p.name.match(/\d+/)?.[0] ?? p.name[0])}</span>
                 <div className="min-w-0 flex-1"><div className="truncate font-bold">{p.name}</div><div className="truncate text-sm text-mute">{[p.code, p.city].filter(Boolean).join(' · ')}</div></div>
                 {!isLive && <Btn icon={Plus} onClick={() => open({ type: 'machine', plantId: p.id })}>Add machine</Btn>}
+                {!isLive && <Btn icon={Trash2} className="!text-bad" aria-label={`Delete ${p.name}`} onClick={() => setDel({ plant: p })}>Delete</Btn>}
               </div>
               <ul className="mt-3 space-y-2">
                 {p.machines.map((m) => (
@@ -46,6 +48,7 @@ export default function Registry() {
                     <div className="min-w-[9rem] flex-1"><div className="font-semibold">{m.name}</div><div className="text-sm text-mute">{[m.code, m.protocol, m.role].filter(Boolean).join(' · ')}</div></div>
                     <StatusChip status={m.status} />
                     {!isLive && <Btn icon={KeyRound} onClick={() => open({ type: 'key', machine: m, key: rotateKey(m.id) })}>Rotate key</Btn>}
+                    {!isLive && <Btn icon={Trash2} className="!text-bad" aria-label={`Delete ${m.name}`} onClick={() => setDel({ plant: p, machine: m })}>Delete</Btn>}
                   </li>))}
                 {!p.machines.length && <li className="px-1 py-2 text-sm text-mute">No registered machines.</li>}
               </ul>
@@ -73,6 +76,9 @@ export default function Registry() {
         <code className="mt-3 block break-all rounded-xl bg-bg p-3 text-xs">{dlg?.key}</code>
         <div className="mt-4 flex justify-end gap-2.5"><Btn icon={Copy} onClick={() => navigator.clipboard?.writeText(dlg.key)}>Copy</Btn><Btn variant="primary" onClick={() => setDlg(null)}>Done</Btn></div>
       </Modal>
+      <ConfirmDialog open={!!del} title={del?.machine ? 'Delete machine' : 'Delete plant'}
+        message={del?.machine ? `Delete the machine "${del.machine.name}" from ${del.plant.name}?` : `Delete the plant "${del?.plant.name}" and all its ${del?.plant.machines.length || 0} machine(s)?`}
+        onClose={() => setDel(null)} onConfirm={() => { if (del.machine) removeMachine(del.plant.id, del.machine.id); else removePlant(del.plant.id); setDel(null); }} />
     </>
   );
 }

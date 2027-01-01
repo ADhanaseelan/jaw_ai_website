@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Plus, Users as UsersIcon } from 'lucide-react';
+import { Plus, Trash2, Users as UsersIcon } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { useTitle } from '../lib/hooks';
-import { Btn, Card, Empty, Field, Mini, Modal, PageHead, SearchInput, SectionTitle, Select, SelectField, StatusChip } from '../components/ui';
+import { Btn, Card, ConfirmDialog, Empty, Field, Mini, Modal, PageHead, SearchInput, SectionTitle, Select, SelectField, StatusChip } from '../components/ui';
 
 export default function Users() {
   useTitle('Users');
-  const { users, plants, addUser, toggleUser, isLive } = useApp();
+  const { users, plants, addUser, toggleUser, removeUser, isLive } = useApp();
+  const [del, setDel] = useState(null);
   const [q, setQ] = useState('');
   const [role, setRole] = useState('All roles');
   const [status, setStatus] = useState('All statuses');
@@ -35,7 +36,7 @@ export default function Users() {
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand font-bold text-on-brand">{u.name[0]?.toUpperCase()}</span>
               <div className="min-w-[9rem] flex-1"><div className="font-semibold">{u.name}</div><div className="text-sm text-mute">{u.role} · {u.plant}</div></div>
               <StatusChip status={u.active ? 'Active' : 'Disabled'} />
-              {u.you ? <span className="px-3 text-sm text-mute">You</span> : <Btn onClick={() => toggleUser(u.id)}>{u.active ? 'Disable' : 'Enable'}</Btn>}
+              {u.you ? <span className="px-3 text-sm text-mute">You</span> : <><Btn onClick={() => toggleUser(u.id)}>{u.active ? 'Disable' : 'Enable'}</Btn><Btn icon={Trash2} className="!text-bad" aria-label={`Delete ${u.name}`} onClick={() => setDel(u)}>Delete</Btn></>}
             </li>))}
           {!list.length && <li className="py-8 text-center text-sm text-mute">No accounts match.</li>}
         </ul>
@@ -49,6 +50,7 @@ export default function Users() {
           <div className="flex justify-end gap-2.5 pt-1"><Btn onClick={() => setOpen(false)}>Cancel</Btn><Btn variant="primary" type="submit">Save</Btn></div>
         </form>
       </Modal>
+      <ConfirmDialog open={!!del} title="Delete user" message={`Delete the account "${del?.name}"? They will no longer be able to sign in.`} onClose={() => setDel(null)} onConfirm={() => { removeUser(del.id); setDel(null); }} />
     </>
   );
 }
