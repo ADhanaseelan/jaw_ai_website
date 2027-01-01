@@ -17,7 +17,7 @@ const addDays = (iso, n) => new Date(new Date(`${iso}T00:00:00Z`).getTime() + n 
 export default function Reports() {
   useTitle('Reports');
   const { plants, alerts, reasons, now } = useApp();
-  const today = now.toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const [period, setPeriod] = useState({ from: today, to: today }); // applied dates
@@ -64,7 +64,7 @@ export default function Reports() {
 
   const csv = useMemo(() => {
     if (!data) return '';
-    return ['Period,Production (t),Runtime (h),Downtime (h)', ...data.rows.map((r) => `${r.full || r.key},${r.tonnes},${r.run},${r.down}`)].join('\n');
+    return ['Period,Production (t),Runtime (h),Downtime (h)', ...data.rows.map((r) => `${r.full || r.key},${r.tonnes??''},${r.run??''},${r.down??''}`)].join('\n');
   }, [data]);
   const downloadCsv = () => {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
@@ -91,8 +91,8 @@ export default function Reports() {
     <div className="min-w-0 rounded-2xl border border-line bg-bg p-3.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><Tile icon={HardDrive} size="sm" /><div className="min-w-[7rem] flex-1"><div className="font-semibold leading-tight">{m.name}</div><div className="text-xs text-mute">{[plantName, m.role].filter(Boolean).join(' · ')}</div></div><StatusChip status={m.status} /></div>
       <dl className="mt-2">
-        <Row label="Runtime">{hours(m.runtime * factor)}</Row><Row label="Downtime">{hours(m.downtime * factor)}</Row>
-        <Row label="Production">{num(m.production * factor)} t</Row><Row label="Alerts">{Math.ceil(m.alerts * (isToday ? 1 : factor / 2))}</Row>
+        <Row label="Runtime">{isToday?hours(m.runtime):'See historical report above'}</Row><Row label="Downtime">{isToday?hours(m.downtime):'—'}</Row>
+        <Row label="Production">{isToday?(m.production==null?'No data':num(m.production)+' t'):'See historical report above'}</Row><Row label="Alerts">{isToday?m.alerts:'—'}</Row>
       </dl>
     </div>);
 
