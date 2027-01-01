@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme tokens as "R G B" so Tailwind can add opacity. Light = yellow + white, Dark = black + yellow. */
+:root {
+  --bg: 255 253 244; --card: 255 255 255; --side: 255 255 255; --line: 239 228 184;
+  --ink: 23 20 10; --mute: 106 98 80; --soft: 255 241 189; --track: 243 235 200;
+  --brand: 255 219 92; --on-brand: 23 20 10; --accent: 138 101 0;
+  --ok: 23 128 61; --ok-bg: 221 245 228; --bad: 180 35 24; --bad-bg: 253 228 225;
+  --warn: 122 82 0; --warn-bg: 255 233 168; --off: 91 91 91; --off-bg: 236 236 236;
+  color-scheme: light;
+}
+.dark {
+  --bg: 10 10 10; --card: 21 21 21; --side: 15 15 15; --line: 43 43 43;
+  --ink: 246 241 223; --mute: 171 163 140; --soft: 42 34 7; --track: 43 43 43;
+  --brand: 255 219 92; --on-brand: 23 20 10; --accent: 255 219 92;
+  --ok: 91 224 138; --ok-bg: 16 48 29; --bad: 255 138 128; --bad-bg: 58 23 20;
+  --warn: 255 219 92; --warn-bg: 42 34 7; --off: 181 181 181; --off-bg: 38 38 38;
+  color-scheme: dark;
+}
+
+/* Bigger screens scale everything (all sizes are rem) so text stays readable on large monitors. */
+html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+@media (min-width: 1920px) { html { font-size: 18px; } }
+@media (min-width: 2560px) { html { font-size: 22px; } }
+@media (min-width: 3400px) { html { font-size: 28px; } }
+
+body { @apply bg-bg text-ink font-sans antialiased; margin: 0; min-height: 100vh; overflow-x: hidden; }
+a { text-decoration: none; color: inherit; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 6px; }
+::selection { background: rgb(var(--brand) / .6); }
+.tabular { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Printing the Reports page ("Download PDF") */
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; color: #000; }
+  .print-full { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+}

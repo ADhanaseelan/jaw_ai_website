@@ -1,0 +1,54 @@
+import { useState } from 'react';
+import { Plus, Users as UsersIcon } from 'lucide-react';
+import { useApp } from '../lib/store';
+import { useTitle } from '../lib/hooks';
+import { Btn, Card, Empty, Field, Mini, Modal, PageHead, SearchInput, SectionTitle, Select, SelectField, StatusChip } from '../components/ui';
+
+export default function Users() {
+  useTitle('Users');
+  const { users, plants, addUser, toggleUser, isLive } = useApp();
+  const [q, setQ] = useState('');
+  const [role, setRole] = useState('All roles');
+  const [status, setStatus] = useState('All statuses');
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ name: '', role: 'Employee', plant: plants[0]?.name || 'All plants' });
+  const list = users.filter((u) => u.name.toLowerCase().includes(q.toLowerCase()) && (role === 'All roles' || u.role === role) && (status === 'All statuses' || (status === 'Active') === u.active));
+  const save = (e) => { e.preventDefault(); if (!f.name.trim()) return; addUser({ ...f, name: f.name.trim(), plant: f.role === 'Administrator' ? 'All plants' : f.plant }); setOpen(false); setF({ ...f, name: '' }); };
+  if (isLive) return (<><PageHead eyebrow="Administration" title="User management" /><Empty icon={UsersIcon} title="Not available on this server yet" text="Accounts are set in the server's .env file for now. Editing users from the website needs a server update." /></>);
+  return (
+    <>
+      <PageHead eyebrow="Administration" title="User management" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Mini label="Accounts" value={users.length} /><Mini label="Administrators" value={users.filter((u) => u.role === 'Administrator').length} />
+        <Mini label="Employees" value={users.filter((u) => u.role === 'Employee').length} /><Mini label="Active now" value={users.filter((u) => u.active).length} />
+      </div>
+      <Card>
+        <SectionTitle title="Employee & admin accounts" right={<Btn variant="primary" icon={Plus} onClick={() => setOpen(true)}>Add user</Btn>} />
+        <div className="mt-4 flex flex-col gap-2.5 md:flex-row">
+          <SearchInput className="md:flex-1" placeholder="Search username" aria-label="Search username" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} className="md:w-44" options={['All roles', 'Administrator', 'Employee']} />
+          <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="md:w-44" options={['All statuses', 'Active', 'Disabled']} />
+        </div>
+        <ul className="mt-3 divide-y divide-line">
+          {list.map((u) => (
+            <li key={u.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand font-bold text-on-brand">{u.name[0]?.toUpperCase()}</span>
+              <div className="min-w-[9rem] flex-1"><div className="font-semibold">{u.name}</div><div className="text-sm text-mute">{u.role} · {u.plant}</div></div>
+              <StatusChip status={u.active ? 'Active' : 'Disabled'} />
+              {u.you ? <span className="px-3 text-sm text-mute">You</span> : <Btn onClick={() => toggleUser(u.id)}>{u.active ? 'Disable' : 'Enable'}</Btn>}
+            </li>))}
+          {!list.length && <li className="py-8 text-center text-sm text-mute">No accounts match.</li>}
+        </ul>
+      </Card>
+      <Modal open={open} onClose={() => setOpen(false)} title="Add user">
+        <form onSubmit={save} className="space-y-4">
+          <Field label="Username" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+          <SelectField label="Role" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} options={['Employee', 'Administrator']} />
+          {f.role === 'Employee' && <SelectField label="Plant" value={f.plant} onChange={(e) => setF({ ...f, plant: e.target.value })} options={plants.map((p) => p.name)} />}
+          <p className="text-xs text-mute">Demo only: accounts here are stored in this browser.</p>
+          <div className="flex justify-end gap-2.5 pt-1"><Btn onClick={() => setOpen(false)}>Cancel</Btn><Btn variant="primary" type="submit">Save</Btn></div>
+        </form>
+      </Modal>
+    </>
+  );
+}

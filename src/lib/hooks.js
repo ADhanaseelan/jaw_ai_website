@@ -1,0 +1,25 @@
+import { useEffect, useState } from 'react';
+import { useApp } from './store';
+
+/** Production / runtime per bucket for 'today' | 'week' | 'month'. */
+export function useSeries(range) {
+  const { getSeries, plants } = useApp();
+  const [state, setState] = useState({ loading: true, error: '', data: null });
+  const ready = plants.length > 0;
+  useEffect(() => {
+    if (!ready) return undefined;
+    let dead = false;
+    setState((s) => ({ ...s, loading: true, error: '' }));
+    Promise.resolve(getSeries(range))
+      .then((data) => !dead && setState({ loading: false, error: '', data }))
+      .catch((e) => !dead && setState({ loading: false, error: e.message, data: null }));
+    return () => { dead = true; };
+    // Re-fetch when the range changes or the first data arrives; not on every live tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [range, ready]);
+  return state;
+}
+
+export function useTitle(title) {
+  useEffect(() => { document.title = `${title} | Factory Live`; }, [title]);
+}
