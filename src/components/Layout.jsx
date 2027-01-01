@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, BarChart3, CalendarDays, Factory, LayoutDashboard, LogOut, Menu, Moon, SlidersHorizontal, Sun, User, Users, Wifi, WifiOff, X } from 'lucide-react';
+import { Bell, BarChart3, CalendarDays, ChevronDown, ClipboardCheck, Factory, LayoutDashboard, LogOut, Menu, Moon, SlidersHorizontal, Sun, User, UserPen, Users, Wifi, WifiOff, X } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { longDate } from '../lib/format';
-import { cx, Logo } from './ui';
+import { Avatar, Btn, cx, Field, Logo, Modal, PhotoField, StatusChip } from './ui';
 
 const groups = [
   { title: 'Monitoring', items: [
@@ -44,8 +44,7 @@ function Nav({ onNavigate }) {
 }
 
 function SidebarBody({ onNavigate }) {
-  const { session, logout } = useApp();
-  const name = session?.name || 'User';
+  const { session, profile, displayName: name } = useApp();
   return (
     <div className="flex h-full flex-col p-4 xl:p-5">
       <Link to="/" onClick={onNavigate} className="block border-b border-line px-2 pb-5">
@@ -55,10 +54,9 @@ function SidebarBody({ onNavigate }) {
       <Nav onNavigate={onNavigate} />
       <div className="mt-3 border-t border-line pt-3">
         <div className="flex items-center gap-3 rounded-2xl border border-line bg-card p-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand font-bold text-on-brand">{name[0]?.toUpperCase()}</span>
+          <Avatar src={profile.photo} name={name} className="h-10 w-10" />
           <div className="min-w-0 flex-1 leading-tight"><div className="truncate text-sm font-semibold">{name}</div><div className="truncate text-xs text-mute">{session?.role || 'Signed in'}</div></div>
         </div>
-        <button type="button" onClick={logout} className="mt-1 flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3.5 text-sm text-mute hover:bg-soft hover:text-ink"><LogOut size={20} aria-hidden />Sign out</button>
       </div>
     </div>
   );
@@ -80,11 +78,57 @@ function ThemeToggle() {
   );
 }
 
-function TopBar({ onMenu }) {
-  const { now, link, isLive, alerts, session } = useApp();
-  const active = alerts.filter((a) => a.active).length;
-  const connected = link.connected;
+function ApprovalsDialog({ open, onClose }) {
+  const { exportsList, decideExport } = useApp();
+  const pending = exportsList.filter((x) => x.status === 'Pending approval');
   return (
+    <Modal open={open} onClose={onClose} title="Approvals">
+      <ul className="space-y-3">
+        {pending.map((x) => (
+          <li key={x.id} className="rounded-2xl border border-line bg-bg/60 p-3.5">
+            <div className="flex items-center justify-between gap-3"><span className="font-semibold">{x.operator}</span><StatusChip status={x.status} /></div>
+            <div className="mt-1 text-sm text-mute">30-day PDF · {x.from} to {x.to}</div>
+            <div className="mt-3 flex gap-2"><Btn variant="primary" onClick={() => decideExport(x.id, 'Approved')}>Approve</Btn><Btn onClick={() => decideExport(x.id, 'Rejected')}>Reject</Btn></div>
+          </li>))}
+        {!pending.length && <li className="py-6 text-center text-sm text-mute">Nothing is waiting for approval.</li>}
+      </ul>
+    </Modal>
+  );
+}
+
+function ProfileDialog({ open, onClose }) {
+  const { profile, setProfile, session } = useApp();
+  const [f, setF] = useState(profile);
+  useEffect(() => { if (open) setF(profile); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = (e) => { e.preventDefault(); setProfile({ name: f.name.trim(), photo: f.photo }); onClose(); };
+  return (
+    <Modal open={open} onClose={onClose} title="Edit profile">
+      <form onSubmit={save} className="space-y-4">
+        <PhotoField label="Profile photo" round value={f.photo} onChange={(photo) => setF({ ...f, photo })} />
+        <Field label="Display name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={session?.name} hint="Shown on this browser only. Your sign-in name does not change." />
+        <div className="flex justify-end gap-2.5 pt-1"><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" type="submit">Save</Btn></div>
+      </form>
+    </Modal>
+  );
+}
+
+function TopBar({ onMenu }) {
+  const { now, link, isLive, alerts, session, profile, displayName, logout, isAdmin, exportsList } = useApp();
+  const active = alerts.filter((a) => a.active).length;
+  const pendingCount = exportsList.filter((x) => x.status === 'Pending approval').length;
+  const connected = link.connected;
+  const [menu, setMenu] = useState(false);
+  const [dlg, setDlg] = useState(null); // 'approvals' | 'profile'
+  const box = useRef(null);
+  useEffect(() => {
+    if (!menu) return undefined;
+    const away = (e) => { if (!box.current?.contains(e.target)) setMenu(false); };
+    const esc = (e) => e.key === 'Escape' && setMenu(false);
+    document.addEventListener('mousedown', away); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [menu]);
+  return (
+    <>
     <header className="no-print sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex max-w-page-xl items-center gap-2 px-4 py-2.5 sm:gap-3 sm:px-6 lg:px-8">
         <button type="button" onClick={onMenu} aria-label="Open menu" className="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-card lg:hidden"><Menu size={20} /></button>
@@ -100,12 +144,32 @@ function TopBar({ onMenu }) {
         <Link to="/alerts" aria-label={`Alerts, ${active} active`} className="relative flex h-11 w-11 items-center justify-center rounded-full border border-line bg-card">
           <Bell size={18} aria-hidden />{active > 0 && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-bad ring-2 ring-card" />}
         </Link>
-        <Link to="/settings" className="flex items-center gap-2.5 rounded-full py-1 pl-2 font-semibold sm:pl-3">
-          <span className="hidden sm:inline">{session?.name}</span>
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand text-on-brand"><User size={19} aria-hidden /></span>
-        </Link>
+        {isAdmin && !isLive && (
+          <button type="button" onClick={() => setDlg('approvals')} aria-label={`Approvals, ${pendingCount} waiting`} title="Approvals" className="relative flex h-11 w-11 items-center justify-center rounded-full border border-line bg-card">
+            <ClipboardCheck size={18} aria-hidden />
+            {pendingCount > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-brand px-1 text-[11px] font-bold text-on-brand ring-2 ring-bg">{pendingCount}</span>}
+          </button>)}
+        <div ref={box} className="relative">
+          <button type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} className="flex items-center gap-2 rounded-full py-1 pl-2 font-semibold sm:pl-3">
+            <span className="hidden max-w-[10rem] truncate sm:inline">{displayName}</span>
+            <Avatar src={profile.photo} name={displayName} className="h-10 w-10" icon={profile.photo ? undefined : User} />
+            <ChevronDown size={16} aria-hidden className="hidden text-mute sm:block" />
+          </button>
+          {menu && (
+            <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-line bg-card p-1.5 shadow-2xl">
+              <div className="flex items-center gap-3 border-b border-line px-3 pb-3 pt-2">
+                <Avatar src={profile.photo} name={displayName} className="h-11 w-11" />
+                <div className="min-w-0 leading-tight"><div className="truncate text-sm font-semibold">{displayName}</div><div className="truncate text-xs text-mute">{session?.role || 'Signed in'}</div></div>
+              </div>
+              <button role="menuitem" type="button" onClick={() => { setMenu(false); setDlg('profile'); }} className="mt-1 flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-soft"><UserPen size={18} aria-hidden />Edit profile</button>
+              <button role="menuitem" type="button" onClick={() => { setMenu(false); logout(); }} className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-bad hover:bg-bad-bg"><LogOut size={18} aria-hidden />Sign out</button>
+            </div>)}
+        </div>
       </div>
     </header>
+    <ApprovalsDialog open={dlg === 'approvals'} onClose={() => setDlg(null)} />
+    <ProfileDialog open={dlg === 'profile'} onClose={() => setDlg(null)} />
+    </>
   );
 }
 

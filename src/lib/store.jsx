@@ -18,6 +18,7 @@ export function AppProvider({ children }) {
   const [reasons, setReasons] = useState(() => (isLive ? [] : demoReasons()));
   const [users, setUsers] = useState(() => read('demo_users', demoUsers()));
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [profile, setProfileState] = useState(() => read('profile', { name: '', photo: '' }));
   const [activity, setActivity] = useState(() => read('demo_activity', []));
   const [exportsList, setExports] = useState(() => read('demo_exports', []));
   const [link, setLink] = useState({ connected: !isLive, error: '', today: null, simulated: false });
@@ -88,7 +89,9 @@ export function AppProvider({ children }) {
   useEffect(() => { write('demo_users', users); }, [users]);
   useEffect(() => { write('demo_activity', activity); }, [activity]);
   useEffect(() => { write('demo_exports', exportsList); }, [exportsList]);
-  const who = session?.name || 'admin';
+  const setProfile = useCallback((p) => { setProfileState(p); write('profile', p); }, []);
+  const displayName = profile.name?.trim() || session?.name || 'User';
+  const who = displayName;
   const log = useCallback((text) => setActivity((a) => [{ id: `a${Date.now()}${Math.random()}`, at: new Date().toISOString(), by: who, text }, ...a].slice(0, 50)), [who]);
   const requestExport = useCallback((operator) => {
     const end = new Date(); const start = new Date(end.getTime() - 29 * 864e5); const d = (x) => x.toISOString().slice(0, 10);
@@ -98,13 +101,15 @@ export function AppProvider({ children }) {
   const decideExport = useCallback((id, status) => setExports((e) => e.map((x) => (x.id === id ? { ...x, status } : x))), []);
 
   // ---- registry and users (demo only, the server has no endpoints for these yet) ----
-  const addPlant = useCallback(({ code, name, client, district, logo }) => { log(`Added plant ${name}`); setPlants((ps) => [...ps,
-    { id: `p${Date.now()}`, name, client, city: district, logo, code: code || `Plant-${String(ps.length + 1).padStart(3, '0')}`, target: 1000, power: 0, gateway: 'Offline', machines: [] }]); }, [log]);
-  const addMachine = useCallback((plantId, { code, name, type, camera, source }) => { log(`Added machine ${name}`); setPlants((ps) => ps.map((p) => p.id !== plantId ? p : {
+  const addPlant = useCallback(({ code, name, client, district, logo, photo }) => { log(`Added plant ${name}`); setPlants((ps) => [...ps,
+    { id: `p${Date.now()}`, name, client, city: district, logo, photo, code: code || `Plant-${String(ps.length + 1).padStart(3, '0')}`, target: 1000, power: 0, gateway: 'Offline', machines: [] }]); }, [log]);
+  const addMachine = useCallback((plantId, { code, name, type, camera, source, photo }) => { log(`Added machine ${name}`); setPlants((ps) => ps.map((p) => p.id !== plantId ? p : {
     ...p,
-    machines: [...p.machines, { id: `m${Date.now()}`, name, role: type, protocol: source, camera, code: code || `CR-${String(p.machines.length + 1).padStart(2, '0')}`, status: 'Offline',
+    machines: [...p.machines, { id: `m${Date.now()}`, name, role: type, protocol: source, camera, photo, code: code || `CR-${String(p.machines.length + 1).padStart(2, '0')}`, status: 'Offline',
       hz: null, reqHz: null, tph: null, runtime: 0, downtime: 0, production: 0, alerts: 0, mode: null, feeder: null, confidence: null, since: '--:--', updated: '--:--', stopReason: null }],
   })); }, [log]);
+  const updatePlant = useCallback((id, f) => { log(`Edited plant ${f.name}`); setPlants((ps) => ps.map((p) => (p.id === id ? { ...p, ...f } : p))); }, [log]);
+  const updateMachine = useCallback((plantId, id, f) => { log(`Edited machine ${f.name}`); setPlants((ps) => ps.map((p) => (p.id !== plantId ? p : { ...p, machines: p.machines.map((m) => (m.id === id ? { ...m, ...f } : m)) }))); }, [log]);
   const removeUser = useCallback((id) => { const u = users.find((x) => x.id === id); if (!u || u.you) return; log(`Deleted user ${u.name}`); setUsers((us) => us.filter((x) => x.id !== id)); }, [users, log]);
   const removePlant = useCallback((id) => { const pl = plants.find((x) => x.id === id); if (!pl) return; log(`Deleted plant ${pl.name}`); setPlants((ps) => ps.filter((x) => x.id !== id)); }, [plants, log]);
   const removeMachine = useCallback((plantId, id) => { const m = plants.find((x) => x.id === plantId)?.machines.find((x) => x.id === id); if (!m) return; log(`Deleted machine ${m.name}`); setPlants((ps) => ps.map((p) => (p.id !== plantId ? p : { ...p, machines: p.machines.filter((x) => x.id !== id) }))); }, [plants, log]);
@@ -125,8 +130,8 @@ export function AppProvider({ children }) {
   const shownPlants = useMemo(() => (isLive ? plants : plants.map((p) => ({ ...p, machines: p.machines.map((m) => ({ ...m, alerts: alerts.filter((a) => a.machine === m.name).length })) }))), [plants, alerts]);
   const value = useMemo(() => ({
     isLive, theme, setTheme, session, login, logout, plants: shownPlants, alerts, reasons, users, settings, link, frame, now, isAdmin,
-    addPlant, addMachine, rotateKey, addUser, toggleUser, removeUser, removePlant, removeMachine, saveSettings, getSeries, activity, exportsList, requestExport, decideExport,
-  }), [removeUser, removePlant, removeMachine, activity, exportsList, requestExport, decideExport, theme, setTheme, session, login, logout, shownPlants, alerts, reasons, users, settings, link, frame, now, isAdmin, addPlant, addMachine, rotateKey, addUser, toggleUser, saveSettings, getSeries]);
+    addPlant, addMachine, rotateKey, addUser, toggleUser, removeUser, removePlant, removeMachine, saveSettings, getSeries, activity, exportsList, requestExport, decideExport, profile, setProfile, displayName, updatePlant, updateMachine,
+  }), [profile, setProfile, displayName, updatePlant, updateMachine, removeUser, removePlant, removeMachine, activity, exportsList, requestExport, decideExport, theme, setTheme, session, login, logout, shownPlants, alerts, reasons, users, settings, link, frame, now, isAdmin, addPlant, addMachine, rotateKey, addUser, toggleUser, saveSettings, getSeries]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

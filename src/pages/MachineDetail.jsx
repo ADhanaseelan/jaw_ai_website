@@ -4,7 +4,7 @@ import { useApp } from '../lib/store';
 import { useTitle } from '../lib/hooks';
 import { fmtHz, fmtTph } from '../lib/derive';
 import { hours, num } from '../lib/format';
-import { Btn, Card, Chip, Empty, Mini, Row, SectionTitle, StatusChip, Tile, cx } from '../components/ui';
+import { Avatar, Btn, Card, Chip, Empty, Mini, Row, SectionTitle, StatusChip, Tile, cx } from '../components/ui';
 
 function CameraPanel({ m }) {
   const { frame, isLive } = useApp();
@@ -54,7 +54,7 @@ export default function MachineDetail() {
         <div className="flex min-w-0 flex-col gap-4 xl:gap-5">
           <Card>
             <div className="flex flex-wrap items-center gap-4">
-              <Tile icon={ShieldCheck} size="lg" className="hidden xs:inline-flex" />
+              {m.photo ? <Avatar src={m.photo} round={false} className="hidden h-16 w-16 xs:inline-flex" /> : <Tile icon={ShieldCheck} size="lg" className="hidden xs:inline-flex" />}
               <div className="min-w-0 flex-1"><div className="text-[11px] font-bold uppercase tracking-[.14em] text-accent">Machine details</div>
                 <h1 className="mt-0.5 truncate font-display text-2xl font-bold sm:text-3xl">{m.name}</h1>
                 <div className="text-sm text-mute">{p.name}{p.city && ` · ${p.city}`} · {m.role}</div></div>

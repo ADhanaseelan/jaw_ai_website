@@ -7,15 +7,13 @@ import { Btn, Card, Empty, PageHead, SectionTitle, Select, StatusChip, cx } from
 
 export default function Settings() {
   useTitle('Settings');
-  const { theme, setTheme, isAdmin, isLive, users, activity, exportsList, requestExport, decideExport, toggleUser } = useApp();
-  const [showReq, setShowReq] = useState(false);
+  const { theme, setTheme, isAdmin, isLive, users, activity, exportsList, requestExport, toggleUser } = useApp();
   const [showHist, setShowHist] = useState(false);
   const [tick, setTick] = useState(0);
   const [operator, setOperator] = useState('');
   const operators = users.filter((u) => u.active && !u.you).map((u) => u.name);
   const NA = (icon, text) => <div className="mt-4"><Empty icon={icon} title="Not available on this server yet" text={text} /></div>;
   const itemCls = 'rounded-2xl border border-line bg-bg/60 p-3.5';
-  const pending = exportsList.filter((x) => x.status === 'Pending approval');
   return (
     <>
       <PageHead eyebrow="Preferences" title="Settings" />
@@ -75,23 +73,6 @@ export default function Settings() {
                       </li>))}
                   </ul>
                 </>)}
-            </Card>)}
-
-          {isAdmin && (
-            <Card>
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="font-display text-lg font-semibold sm:text-xl">Approvals{pending.length > 0 && <span className="ml-2 align-middle"><StatusChip status={`${pending.length} pending`} className="!bg-warn-bg !text-warn" /></span>}</h2>
-                <Btn icon={ClipboardCheck} onClick={() => setShowReq(!showReq)} aria-expanded={showReq}>{showReq ? 'Hide' : 'View requests'}</Btn>
-              </div>
-              {showReq && (isLive ? NA(ClipboardCheck, 'Approvals need a server update.') : (
-                <ul className="mt-4 space-y-3">
-                  {pending.map((x) => (
-                    <li key={x.id} className={itemCls}>
-                      <div className="font-semibold">{x.operator}</div><div className="text-sm text-mute">30-day PDF · {x.from} to {x.to}</div>
-                      <div className="mt-3 flex gap-2"><Btn variant="primary" onClick={() => decideExport(x.id, 'Approved')}>Approve</Btn><Btn onClick={() => decideExport(x.id, 'Rejected')}>Reject</Btn></div>
-                    </li>))}
-                  {!pending.length && <li className="py-4 text-center text-sm text-mute">Nothing waiting for approval.</li>}
-                </ul>))}
             </Card>)}
 
           {isAdmin && (

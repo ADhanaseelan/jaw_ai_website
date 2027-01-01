@@ -19,32 +19,6 @@ const Kpi = ({ icon, label, value, unit, note, onClick, to }) => {
   );
 };
 
-function Hero({ s, target }) {
-  const percent = pct(s.production, target);
-  return (
-    <section className="relative overflow-hidden rounded-3xl bg-brand p-5 text-on-brand sm:p-7 xl:p-8" aria-label="Today's production">
-      <svg viewBox="0 0 360 240" className="pointer-events-none absolute -bottom-2 right-0 hidden w-[42%] max-w-md opacity-90 sm:block" aria-hidden>
-        <polygon points="360,240 360,70 292,48 236,104 250,170 300,240" fill="#FFCE3F" /><polygon points="236,104 292,48 250,20 190,60" fill="#FFE895" />
-        <polygon points="250,170 236,104 190,60 150,128 196,190" fill="#FFE07A" /><polygon points="196,190 150,128 96,170 120,240 220,240" fill="#FFCE3F" />
-        <polygon points="96,170 54,212 70,240 120,240" fill="#FFE895" />
-      </svg>
-      <div className="relative flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-        <div className="min-w-0 md:max-w-[62%]">
-          <div className="text-[11px] font-bold uppercase tracking-[.16em]">Factory live / overview</div>
-          <h1 className="mt-1.5 font-display text-3xl font-bold leading-tight sm:text-4xl xl:text-[2.6rem]">Operations overview</h1>
-          <p className="mt-1 text-sm sm:text-base">Monitor your plants and machines in one workspace.</p>
-          <div className="mt-4 flex flex-wrap items-baseline gap-x-3"><span className="font-display text-5xl font-bold leading-none tabular sm:text-6xl xl:text-7xl">{num(s.production)}</span><span className="text-lg font-semibold">t produced today</span></div>
-          <div className="mt-3 flex max-w-md items-center gap-3 text-sm">
-            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#F0BE2E]" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-[#17140A]" style={{ width: `${percent}%` }} /></div>
-            <b>{percent}%</b><span>of {num(target)} t</span>
-          </div>
-        </div>
-        <Link to="/plants" className="relative inline-flex min-h-[48px] items-center justify-center gap-2 self-start rounded-2xl bg-[#17140A] px-6 py-3 font-semibold text-[#FFDB5C] hover:opacity-90 md:self-end">View plants <ArrowRight size={18} aria-hidden /></Link>
-      </div>
-    </section>
-  );
-}
-
 export default function Dashboard() {
   useTitle('Dashboard');
   const { plants, alerts, link, isLive } = useApp();
@@ -70,8 +44,6 @@ export default function Dashboard() {
 
   return (
     <>
-      <Hero s={s} target={s.target} />
-
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Kpi icon={Factory} label="Total plants" value={plants.length} note="Tap to see plants" onClick={() => setList('plants')} />
         <Kpi icon={Activity} label="Running machines" value={`${s.running} / ${s.total}`} note={`${s.stopped + s.offline} not running · tap to see`} onClick={() => setList('running')} />

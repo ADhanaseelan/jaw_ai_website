@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { X } from 'lucide-react';
+import { Image as ImageIcon, X } from 'lucide-react';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -162,5 +162,58 @@ export function ConfirmDialog({ open, title = 'Delete', message, confirmLabel = 
         <button type="button" onClick={onConfirm} className="inline-flex min-h-[44px] items-center justify-center rounded-2xl bg-bad px-4 py-2 text-sm font-semibold text-white hover:brightness-95 sm:min-h-[40px]">{confirmLabel}</button>
       </div>
     </Modal>
+  );
+}
+
+/** Reads a picture the person chose and shrinks it, so it can be kept in the browser. */
+export function readImage(file, max = 320) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) return reject(new Error('Choose a picture file.'));
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That picture could not be read.')); };
+    img.src = url;
+  });
+}
+
+/** Round or rounded-square picture, falling back to initials. */
+export function Avatar({ src, name = '?', initials, className = 'h-10 w-10', round = true, icon: Icon }) {
+  return (
+    <span className={cx('inline-flex shrink-0 items-center justify-center overflow-hidden bg-brand font-bold text-on-brand', round ? 'rounded-full' : 'rounded-2xl', className)}>
+      {src ? <img src={src} alt="" className="h-full w-full object-cover" /> : Icon ? <Icon size={20} aria-hidden /> : (initials ?? (name[0] || '?').toUpperCase())}
+    </span>
+  );
+}
+
+/** "Add photo" control used in the plant, machine and profile forms. */
+export function PhotoField({ label = 'Photo', value, onChange, round = false }) {
+  const id = useId();
+  const [err, setErr] = useState('');
+  const pick = async (e) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    try { setErr(''); onChange(await readImage(f)); } catch (ex) { setErr(ex.message); }
+  };
+  return (
+    <div>
+      <div className="text-sm font-medium">{label} <span className="font-normal text-mute">(optional)</span></div>
+      <div className="mt-1.5 flex items-center gap-3">
+        <Avatar src={value} name="+" round={round} className="h-16 w-16 !bg-soft !text-accent text-2xl" icon={value ? undefined : ImageIcon} />
+        <div className="flex flex-wrap gap-2">
+          <label htmlFor={id} className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-2xl border border-line bg-card px-4 text-sm font-semibold hover:bg-soft focus-within:outline focus-within:outline-2 focus-within:outline-accent">
+            <ImageIcon size={16} aria-hidden />{value ? 'Change photo' : 'Choose photo'}
+            <input id={id} type="file" accept="image/*" className="sr-only" onChange={pick} />
+          </label>
+          {value && <button type="button" onClick={() => onChange('')} className="inline-flex min-h-[40px] items-center rounded-2xl px-3 text-sm font-semibold text-bad hover:bg-bad-bg">Remove</button>}
+        </div>
+      </div>
+      {err && <p role="alert" className="mt-1.5 text-xs text-bad">{err}</p>}
+    </div>
   );
 }
