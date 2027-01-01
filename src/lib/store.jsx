@@ -99,14 +99,19 @@ export function AppProvider({children}){
   },[refreshApprovals]);
   const reviewChange=useCallback(async(id,decision,note)=>{
     const result=await reviewApprovalRemote(id,decision,note);
+    // A successful approval must remain successful even if a subsequent
+    // telemetry refresh fails (e.g. machine is offline).
     await refreshApprovals();
     if(decision==='approve'){
-      const latest=mapSnapshot(await request('/api/live'));
-      setPlants(latest.plants);
-      setAlerts(latest.alerts);
-      if(sessionRef.current?.role==='admin'){
-        const data=await fetchUsers();
-        setUsers(data.map(x=>({...safeUser(x),you:x.username===sessionRef.current?.name})));
+      const [snapshot,accounts]=await Promise.allSettled([
+        request('/api/live'),sessionRef.current?.role==='admin'?fetchUsers():Promise.resolve(null)
+      ]);
+      if(snapshot.status==='fulfilled'){
+        const latest=mapSnapshot(snapshot.value);
+        setPlants(latest.plants);setAlerts(latest.alerts);
+      }
+      if(accounts.status==='fulfilled'&&accounts.value){
+        setUsers(accounts.value.map(x=>({...safeUser(x),you:x.username===sessionRef.current?.name})));
       }
     }
     return result;
