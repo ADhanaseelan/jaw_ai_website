@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { useEffect } from 'react';
 import { ArrowLeft, BarChart3, Bell, Camera, ShieldCheck } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { useTitle } from '../lib/hooks';
@@ -34,17 +35,18 @@ function CameraPanel({ m }) {
 
 export default function MachineDetail() {
   const { pid, mid } = useParams();
-  const { plants, alerts, settings, link, isLive } = useApp();
+  const { plants, alerts, settings, link, isLive, setCameraScope } = useApp();
+  useEffect(() => { setCameraScope({plantId:pid,machineId:mid}); return () => setCameraScope(null); }, [pid,mid,setCameraScope]);
   const p = plants.find((x) => x.id === pid);
   const m = p?.machines.find((x) => x.id === mid);
   useTitle(m?.name || 'Machine');
   if (!m) return <><Btn to="/plants" icon={ArrowLeft}>All plants</Btn><Empty title="Machine not found" /></>;
   const mine = alerts.filter((a) => a.machine === m.name);
   const hzTarget = m.reqHz ?? settings.hz_target;
-  const span = (m.hzMax ?? settings.hz_max) - (m.hzMin ?? settings.hz_min) || 1;
-  const pos = (v) => Math.min(100, Math.max(0, ((v - (m.hzMin ?? settings.hz_min)) / span) * 100));
+  const span = (m.hzMax ?? settings.hz_max ?? 50) - (m.hzMin ?? settings.hz_min ?? 0) || 1;
+  const pos = (v) => Math.min(100, Math.max(0, ((v - (m.hzMin ?? settings.hz_min ?? 0)) / span) * 100));
   const rows = [
-    ['Operating status', <StatusChip key="s" status={m.status} />], ['Runtime', hours(m.runtime)], ['Downtime', hours(m.downtime)], ['Production today', `${num(m.production)} t`],
+    ['Operating status', <StatusChip key="s" status={m.status} />], ['Runtime', hours(m.runtime)], ['Downtime', hours(m.downtime)], ['Production today', m.production == null ? 'No data' : `${num(m.production)} t`],
     ['Control mode', m.mode || '--'], ['Output frequency', fmtHz(m.hz)], ['Requested frequency', fmtHz(hzTarget)], ['Production rate', fmtTph(m.tph)], ['Feeder state', m.feeder || '--'], ['AI confidence', m.confidence != null ? `${num(m.confidence)} %` : '--'],
   ];
   return (
