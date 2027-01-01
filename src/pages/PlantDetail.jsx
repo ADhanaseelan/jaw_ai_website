@@ -17,7 +17,7 @@ export default function PlantDetail() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Btn to="/plants" icon={ArrowLeft}>All plants</Btn>
-        {isAdmin && !isLive && <div className="flex gap-2"><Btn to="/registry">Manage plants</Btn><Btn to="/registry" variant="primary" icon={Plus}>Add plant</Btn></div>}
+        {isAdmin && <div className="flex gap-2"><Btn to="/registry">Manage plants</Btn><Btn to="/registry" variant="primary" icon={Plus}>Add plant</Btn></div>}
       </div>
       <PageHead eyebrow="Plant" title={p.name} />
       <Card className="flex flex-col gap-5 lg:flex-row lg:items-center">
