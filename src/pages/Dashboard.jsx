@@ -26,8 +26,12 @@ export default function Dashboard() {
   const [range, setRange] = useState('today');
   const [show, setShow] = useState({ prod: true, run: true });
   const { data, loading, error } = useSeries(range);
-  const [list, setList] = useState(null); // 'plants' | 'running'
-  const runningList = plants.flatMap((p) => p.machines.filter((m) => m.status === 'Running').map((m) => ({ ...m, plant: p })));
+  const [list, setList] = useState(null); // 'plants' | 'Running' | 'Stopped' | 'Maintenance' | 'Offline'
+  const KNOWN = ['Running', 'Stopped', 'Maintenance'];
+  const byStatus = (k) => plants.flatMap((p) => p.machines.filter((m) => (k === 'Offline' ? !KNOWN.includes(m.status) : m.status === k)).map((m) => ({ ...m, plant: p })));
+  const STATUS_TITLE = { Running: 'Running machines', Stopped: 'Stopped machines', Maintenance: 'Machines in maintenance', Offline: 'Unknown / offline machines' };
+  const STATUS_EMPTY = { Running: 'No machine is running right now.', Stopped: 'No machine is stopped.', Maintenance: 'No machine is in maintenance.', Offline: 'Every machine is reporting.' };
+  const shownList = STATUS_TITLE[list] ? byStatus(list) : [];
   const stopped = s.machines.find((m) => m.status === 'Stopped');
   const stoppedPlant = stopped && plants.find((p) => p.machines.includes(stopped));
   const warnings = s.activeAlerts.filter((a) => a.level === 'Warning').length;
@@ -47,7 +51,7 @@ export default function Dashboard() {
     <>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Kpi icon={Factory} label="Total plants" value={plants.length} note="Tap to see plants" onClick={() => setList('plants')} />
-        <Kpi icon={Activity} label="Running machines" value={`${s.running} / ${s.total}`} note={`${s.stopped + s.offline} not running · tap to see`} onClick={() => setList('running')} />
+        <Kpi icon={Activity} label="Running machines" value={`${s.running} / ${s.total}`} note={`${s.stopped + s.offline} not running · tap to see`} onClick={() => setList('Running')} />
         <Kpi icon={AlertTriangle} label="Alerts today" value={s.activeAlerts.length} note={`${alarms} alarm${alarms === 1 ? '' : 's'} · ${warnings} warning${warnings === 1 ? '' : 's'}`} to="/alerts" />
         <Kpi icon={Clock} label="Runtime today" value={num(s.runtime, 1)} unit="h" note="Machine-hours, all plants" />
       </div>
@@ -60,9 +64,11 @@ export default function Dashboard() {
               { name: 'running', value: s.running, color: donutColors.ok }, { name: 'stopped', value: s.stopped, color: donutColors.bad },
               { name: 'maintenance', value: 0, color: donutColors.warn }, { name: 'offline', value: s.offline, color: donutColors.off }]} /></div>
             <ul className="w-full min-w-0 flex-1 space-y-2">
-              {[['Running', s.running, 'bg-ok'], ['Stopped', s.stopped, 'bg-bad'], ['Maintenance', 0, 'bg-warn'], ['Unknown / offline', s.offline, 'bg-off']].map(([l, n, c]) => (
-                <li key={l} className="flex items-center gap-3 rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm">
-                  <span className={cx('h-2.5 w-2.5 rounded-full', c)} /><span className="flex-1 font-medium">{l}</span><b className="tabular">{n}</b><span className="w-10 text-right text-xs text-mute tabular">{pct(n, s.total)}%</span>
+              {[['Running', 'Running', s.running, 'bg-ok'], ['Stopped', 'Stopped', s.stopped, 'bg-bad'], ['Maintenance', 'Maintenance', 0, 'bg-warn'], ['Unknown / offline', 'Offline', s.offline, 'bg-off']].map(([l, k, n, c]) => (
+                <li key={l}>
+                  <button type="button" onClick={() => setList(k)} aria-haspopup="dialog" className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-line bg-bg px-3.5 py-2.5 text-left text-sm transition hover:border-accent hover:bg-soft">
+                    <span className={cx('h-2.5 w-2.5 rounded-full', c)} /><span className="flex-1 font-medium">{l}</span><b className="tabular">{n}</b><span className="w-10 text-right text-xs text-mute tabular">{pct(n, s.total)}%</span><ChevronRight size={16} aria-hidden className="shrink-0 text-mute" />
+                  </button>
                 </li>))}
             </ul>
           </div>
@@ -123,17 +129,17 @@ export default function Dashboard() {
         </ul>
         <p className="mt-3 text-xs text-mute">Tap a plant to open its details.</p>
       </Modal>
-      <Modal open={list === 'running'} onClose={() => setList(null)} title={`Running machines (${runningList.length})`}>
+      <Modal open={!!STATUS_TITLE[list]} onClose={() => setList(null)} title={`${STATUS_TITLE[list]} (${shownList.length})`}>
         <ul className="space-y-2.5">
-          {runningList.map((m) => (
+          {shownList.map((m) => (
             <li key={m.id}>
               <Link to={`/plants/${m.plant.id}/machines/${m.id}`} onClick={() => setList(null)} className="flex items-center gap-3 rounded-2xl border border-line p-3 transition hover:border-accent hover:bg-soft">
                 <Tile icon={HardDrive} size="sm" />
                 <div className="min-w-0 flex-1"><div className="truncate font-semibold">{m.name}</div><div className="truncate text-xs text-mute">{m.plant.name}{m.hz != null ? ` · ${num(m.hz, 1)} Hz` : ''}{m.tph != null ? ` · ${num(m.tph)} TPH` : ''}</div></div>
-                <StatusChip status="Running" /><ChevronRight size={18} className="shrink-0 text-mute" aria-hidden />
+                <StatusChip status={m.status || 'Unknown'} /><ChevronRight size={18} className="shrink-0 text-mute" aria-hidden />
               </Link>
             </li>))}
-          {!runningList.length && <li className="py-6 text-center text-sm text-mute">No machine is running right now.</li>}
+          {!shownList.length && <li className="py-6 text-center text-sm text-mute">{STATUS_EMPTY[list]}</li>}
         </ul>
         <p className="mt-3 text-xs text-mute">Tap a machine to open its details.</p>
       </Modal>
