@@ -1,153 +1,188 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { demoAlerts, demoPlants, demoReasons, demoSeries, demoUsers } from './demo';
-import { clearToken, connectLive, fetchSeries, hasToken, isLive, login as apiLogin, mapSnapshot, saveSettings as apiSave, setExpiredHandler } from './live';
-import { newKey } from './format';
+import {
+  clearToken,connectCamera,connectLive,createMachineRemote,createPlantRemote,
+  createUserRemote,deleteUserRemote,fetchActivity,fetchProfile,fetchSeries,fetchUsers,
+  hasToken,isLive,login as apiLogin,logoutRemote,mapSnapshot,request,
+  rotateKeyRemote,setExpiredHandler,setUserActiveRemote,updateProfileRemote
+} from './live';
 
-const Ctx = createContext(null);
-export const useApp = () => useContext(Ctx);
+const Ctx=createContext(null);
+export const useApp=()=>useContext(Ctx);
+const read=(k,fallback)=>{try{return JSON.parse(localStorage.getItem(k))??fallback;}catch{return fallback;}};
+const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
+const EMPTY_LINK={connected:false,error:'Waiting for AWS live data',today:null,simulated:false,online:null,generatedAt:null};
+const safeUser = u => ({
+  id:u.username,name:u.username,username:u.username,
+  role:u.role==='admin'?'Administrator':'Employee',
+  plant:u.plant_id||'All plants',plantId:u.plant_id,active:!!u.active,
+  managed:!!u.managed,you:false,
+});
+const fault=e=>{throw e instanceof Error?e:new Error('Request failed');};
 
-const DEFAULT_SETTINGS = { hz_target: 37, hz_min: 25, hz_max: 50, amps_limit: 180, target_tonnes: 2400 };
-const read = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
-
-export function AppProvider({ children }) {
-  const [theme, setThemeState] = useState(() => (document.documentElement.classList.contains('dark') ? 'dark' : 'light'));
-  const [session, setSession] = useState(() => (isLive ? (hasToken() ? read('session', { name: 'Master', role: null }) : null) : read('session', null)));
-  const [plants, setPlants] = useState(() => (isLive ? [] : read('demo_plants', demoPlants())));
-  const [alerts, setAlerts] = useState(() => (isLive ? [] : demoAlerts()));
-  const [reasons, setReasons] = useState(() => (isLive ? [] : demoReasons()));
-  const [users, setUsers] = useState(() => read('demo_users', demoUsers()));
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [profile, setProfileState] = useState(() => read('profile', { name: '', photo: '' }));
-  const [activity, setActivity] = useState(() => read('demo_activity', []));
-  const [exportsList, setExports] = useState(() => read('demo_exports', []));
-  const [link, setLink] = useState({ connected: !isLive, error: '', today: null, simulated: false });
-  const [frame, setFrame] = useState(null);
-  const [now, setNow] = useState(() => new Date());
-  const frameRef = useRef(null);
-
-  const setTheme = useCallback((t) => {
-    document.documentElement.classList.toggle('dark', t === 'dark');
-    try { localStorage.setItem('theme', t); } catch { /* ignore */ }
+export function AppProvider({children}){
+  const [theme,setThemeState]=useState(()=>document.documentElement.classList.contains('dark')?'dark':'light');
+  const [session,setSession]=useState(()=>hasToken()?read('jaw-live-session',null):null);
+  const [plants,setPlants]=useState([]);
+  const [alerts,setAlerts]=useState([]);
+  const [reasons,setReasons]=useState([]);
+  const [users,setUsers]=useState([]);
+  const [settings,setSettings]=useState({});
+  const [profile,setProfileState]=useState({name:'',photo:''});
+  const [activity,setActivity]=useState([]);
+  const [exportsList,setExports]=useState([]);
+  const [link,setLink]=useState(EMPTY_LINK);
+  const [frame,setFrame]=useState(null);
+  const [cameraScope,setCameraScope]=useState(null);
+  const [now,setNow]=useState(()=>new Date());
+  const [snapshotId,setSnapshotId]=useState(0);
+  const sessionRef=useRef(session);
+  useEffect(()=>{sessionRef.current=session;},[session]);
+  const setTheme=useCallback(t=>{
+    document.documentElement.classList.toggle('dark',t==='dark');
+    try{localStorage.setItem('theme',t);}catch{}
     setThemeState(t);
-  }, []);
-
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
-
-  const logout = useCallback(() => { clearToken(); write('session', null); setSession(null); setFrame(null); }, []);
-  useEffect(() => { setExpiredHandler(logout); }, [logout]);
-
-  const login = useCallback(async (username, password, remember) => {
-    if (!isLive) {
-      if (!username.trim() || !password) throw new Error('Enter a username and password.');
-      const user = { name: username.trim(), role: 'Administrator' };
-      write('session', user); setSession(user); return user;
-    }
-    const u = await apiLogin(username, password, remember);
-    const user = { name: (typeof u === 'string' ? u : u?.name || u?.username) || username, role: u?.role || null };
-    write('session', user); setSession(user); return user;
-  }, []);
-
-  // ---- live data ----
-  useEffect(() => {
-    if (!isLive || !session) return undefined;
+  },[]);
+  useEffect(()=>{const timer=setInterval(()=>setNow(new Date()),15000);return()=>clearInterval(timer);},[]);
+  const logout=useCallback(()=>{
+    clearToken();write('jaw-live-session',null);setSession(null);
+    setPlants([]);setAlerts([]);setReasons([]);setUsers([]);
+    setSettings({});setActivity([]);setExports([]);setFrame(null);setCameraScope(null);
+    setLink(EMPTY_LINK);
+  },[]);
+  useEffect(()=>{setExpiredHandler(logout);},[logout]);
+  const signOut=useCallback(()=>{void logoutRemote();logout();},[logout]);
+  const login=useCallback(async(username,password,remember)=>{
+    const user=await apiLogin(username,password,remember);
+    const s={name:user.name,role:user.role,plantId:user.plantId};
+    write('jaw-live-session',s);setSession(s);
+    return s;
+  },[]);
+  useEffect(()=>{
+    if(!session||!hasToken())return;
     return connectLive({
-      onSnapshot: (s) => {
-        const m = mapSnapshot(s);
-        setPlants(m.plants); setAlerts(m.alerts); setReasons(m.reasons); setSettings(m.settings);
-        setLink({ connected: true, error: '', today: m.today, simulated: m.simulated, online: m.online });
-        if (m.role) setSession((cur) => (cur && cur.role !== m.role ? { ...cur, role: m.role } : cur));
-        if (!m.online.camera) { if (frameRef.current) URL.revokeObjectURL(frameRef.current); frameRef.current = null; setFrame(null); }
+      onSnapshot(packet){
+        const data=mapSnapshot(packet);
+        setPlants(data.plants);
+        setAlerts(data.alerts);
+        setReasons(data.reasons);
+        setSettings(data.settings);
+        setLink({connected:true,error:'',today:data.today,simulated:false,online:data.online,
+          generatedAt:data.generatedAt,performance:data.performance,receivedAt:new Date().toISOString()});
+        setSnapshotId(i=>i+1);
+        if(data.role)setSession(old=>old&&old.role!==data.role?{...old,role:data.role}:old);
       },
-      onFrame: (url) => { if (frameRef.current) URL.revokeObjectURL(frameRef.current); frameRef.current = url; setFrame(url); },
-      onLost: (message) => {
-        // Never keep showing old values as if they were live.
-        setPlants((ps) => ps.map((p) => ({ ...p, gateway: 'Offline', machines: p.machines.map((m) => ({ ...m, status: 'Offline', hz: null, tph: null })) })));
+      onLost(message){
+        // Never display old telemetry as if it is currently live.
+        setPlants(old=>old.map(p=>({...p,gateway:'Offline',machines:p.machines.map(m=>({
+          ...m,status:'Offline',online:false,hz:null,reqHz:null,amps:null,tph:null
+        }))})));
         setFrame(null);
-        setLink((l) => ({ ...l, connected: false, error: message }));
+        setLink(old=>({...old,connected:false,error:message}));
       },
     });
-  }, [session]);
-
-  // ---- demo: small movements so the screens feel live ----
-  useEffect(() => {
-    if (isLive || !session) return undefined;
-    const t = setInterval(() => {
-      setPlants((ps) => ps.map((p) => ({
-        ...p,
-        machines: p.machines.map((m) => {
-          if (m.status !== 'Running') return m;
-          const hz = Math.min(40, Math.max(36, +(m.hz + (Math.random() - 0.5) * 0.6).toFixed(1)));
-          return { ...m, hz, tph: Math.round(hz * 5.1) };
-        }),
+  },[session?.name]);
+  useEffect(()=>{
+    if(!session||session.role!=='admin')return;
+    let dead=false;
+    const refresh=async()=>{
+      const [u,a]=await Promise.allSettled([fetchUsers(),fetchActivity()]);
+      if(dead)return;
+      if(u.status==='fulfilled')setUsers(u.value.map(x=>({...safeUser(x),you:x.username===session.name})));
+      if(a.status==='fulfilled')setActivity(a.value.map(x=>({
+        id:x.id,by:x.actor,text:x.action+' · '+x.target,at:new Date(x.ts*1000).toISOString()
       })));
-    }, 3500);
-    return () => clearInterval(t);
-  }, [session]);
-
-  useEffect(() => { if (!isLive) { write('demo_plants', plants); } }, [plants]);
-  useEffect(() => { write('demo_users', users); }, [users]);
-  useEffect(() => { write('demo_activity', activity); }, [activity]);
-  useEffect(() => { write('demo_exports', exportsList); }, [exportsList]);
-  const setProfile = useCallback((p) => { setProfileState(p); write('profile', p); }, []);
-  const displayName = profile.name?.trim() || session?.name || 'User';
-  const who = displayName;
-  const log = useCallback((text) => setActivity((a) => [{ id: `a${Date.now()}${Math.random()}`, at: new Date().toISOString(), by: who, text }, ...a].slice(0, 50)), [who]);
-  const requestExport = useCallback((operator) => {
-    const end = new Date(); const start = new Date(end.getTime() - 29 * 864e5); const d = (x) => x.toISOString().slice(0, 10);
-    setExports((e) => [{ id: `x${Date.now()}`, operator, from: d(start), to: d(end), status: 'Pending approval' }, ...e]);
-    log(`Requested 30-day PDF from ${operator}`);
-  }, [log]);
-  const decideExport = useCallback((id, status) => setExports((e) => e.map((x) => (x.id === id ? { ...x, status } : x))), []);
-
-  // ---- registry and users (demo only, the server has no endpoints for these yet) ----
-  const addPlant = useCallback(({ code, name, client, district, logo, photo }) => { log(`Added plant ${name}`); setPlants((ps) => [...ps,
-    { id: `p${Date.now()}`, name, client, city: district, logo, photo, code: code || `Plant-${String(ps.length + 1).padStart(3, '0')}`, target: 1000, power: 0, gateway: 'Offline', machines: [] }]); }, [log]);
-  const addMachine = useCallback((plantId, { code, name, type, camera, source, photo }) => { log(`Added machine ${name}`); setPlants((ps) => ps.map((p) => p.id !== plantId ? p : {
-    ...p,
-    machines: [...p.machines, { id: `m${Date.now()}`, name, role: type, protocol: source, camera, photo, code: code || `CR-${String(p.machines.length + 1).padStart(2, '0')}`, status: 'Offline',
-      hz: null, reqHz: null, tph: null, runtime: 0, downtime: 0, production: 0, alerts: 0, mode: null, feeder: null, confidence: null, since: '--:--', updated: '--:--', stopReason: null }],
-  })); }, [log]);
-  const updatePlant = useCallback((id, f) => { log(`Edited plant ${f.name}`); setPlants((ps) => ps.map((p) => (p.id === id ? { ...p, ...f } : p))); }, [log]);
-  const updateMachine = useCallback((plantId, id, f) => { log(`Edited machine ${f.name}`); setPlants((ps) => ps.map((p) => (p.id !== plantId ? p : { ...p, machines: p.machines.map((m) => (m.id === id ? { ...m, ...f } : m)) }))); }, [log]);
-  const removeUser = useCallback((id) => { const u = users.find((x) => x.id === id); if (!u || u.you) return; log(`Deleted user ${u.name}`); setUsers((us) => us.filter((x) => x.id !== id)); }, [users, log]);
-  const removePlant = useCallback((id) => { const pl = plants.find((x) => x.id === id); if (!pl) return; log(`Deleted plant ${pl.name}`); setPlants((ps) => ps.filter((x) => x.id !== id)); }, [plants, log]);
-  const removeMachine = useCallback((plantId, id) => { const m = plants.find((x) => x.id === plantId)?.machines.find((x) => x.id === id); if (!m) return; log(`Deleted machine ${m.name}`); setPlants((ps) => ps.map((p) => (p.id !== plantId ? p : { ...p, machines: p.machines.filter((x) => x.id !== id) }))); }, [plants, log]);
-  const rotateKey = useCallback(() => newKey(), []);
-  const addUser = useCallback(({ name, role, plant }) => { log(`Added user ${name} (${role})`); setUsers((us) => [...us, { id: `u${Date.now()}`, name, role, plant, active: true }]); }, [log]);
-  const toggleUser = useCallback((id) => { const u = users.find((x) => x.id === id); if (!u) return; log(`${u.active ? 'Disabled' : 'Enabled'} user ${u.name}`); setUsers((us) => us.map((x) => (x.id === id ? { ...x, active: !x.active } : x))); }, [users, log]);
-
-  const saveSettings = useCallback(async (values) => {
-    if (isLive) await apiSave(values);
-    setSettings((s) => ({ ...s, ...values }));
-    log('Changed limits and targets');
-  }, [log]);
-
-  const getSeries = useCallback((range) => (isLive ? fetchSeries(range, link.today || new Date().toISOString().slice(0, 10)) : Promise.resolve(demoSeries(range, now))), [link.today, now]);
-
-  const isAdmin = !isLive || session?.role === 'Administrator' || session?.role === 'admin' || session?.role === 'Admin';
-  // Demo: each machine's alert count comes from the alert list so the screens agree.
-  const shownPlants = useMemo(() => (isLive ? plants : plants.map((p) => ({ ...p, machines: p.machines.map((m) => ({ ...m, alerts: alerts.filter((a) => a.machine === m.name).length })) }))), [plants, alerts]);
-  const value = useMemo(() => ({
-    isLive, theme, setTheme, session, login, logout, plants: shownPlants, alerts, reasons, users, settings, link, frame, now, isAdmin,
-    addPlant, addMachine, rotateKey, addUser, toggleUser, removeUser, removePlant, removeMachine, saveSettings, getSeries, activity, exportsList, requestExport, decideExport, profile, setProfile, displayName, updatePlant, updateMachine,
-  }), [profile, setProfile, displayName, updatePlant, updateMachine, removeUser, removePlant, removeMachine, activity, exportsList, requestExport, decideExport, theme, setTheme, session, login, logout, shownPlants, alerts, reasons, users, settings, link, frame, now, isAdmin, addPlant, addMachine, rotateKey, addUser, toggleUser, saveSettings, getSeries]);
-
+    };
+    void refresh();
+    const id=setInterval(refresh,60000);
+    return()=>{dead=true;clearInterval(id);};
+  },[session?.name,session?.role]);
+  useEffect(()=>{
+    if(!session)return;
+    let dead=false;
+    void fetchProfile().then(p=>{if(!dead)setProfileState({name:p.display_name||'',email:p.email||'',phone:p.phone||'',photo:''});}).catch(()=>{});
+    return()=>{dead=true;};
+  },[session?.name]);
+  useEffect(()=>{
+    if(!session||!cameraScope)return;
+    return connectCamera(cameraScope.plantId,cameraScope.machineId,{
+      onFrame:setFrame,onLost:()=>setFrame(null)
+    });
+  },[session?.name,cameraScope?.plantId,cameraScope?.machineId]);
+  const setProfile=useCallback(async p=>{
+    await updateProfileRemote({display_name:p.name||'',email:p.email||'',phone:p.phone||''});
+    setProfileState({...p,photo:''});
+  },[]);
+  const displayName=profile.name?.trim()||session?.name||'User';
+  const isAdmin=session?.role==='admin';
+  const refreshRegistry=useCallback(async()=>{
+    const s=mapSnapshot(await request('/api/live'));
+    setPlants(s.plants);setAlerts(s.alerts);
+  },[]);
+  const addPlant=useCallback(async p=>{
+    await createPlantRemote({id:p.code,name:p.name,client:p.client||p.name,district:p.district||p.city||'',logo:'default'});
+    await refreshRegistry();
+  },[refreshRegistry]);
+  const addMachine=useCallback(async(pid,m)=>{
+    const result=await createMachineRemote(pid,{id:m.code,name:m.name,type:m.type||m.role||'Jaw Crusher',source:'api',camera_id:m.camera||null});
+    await refreshRegistry();
+    return result; // ingest_key must only be shown at creation time; never logged.
+  },[refreshRegistry]);
+  const rotateKey=useCallback(async(pid,mid)=>rotateKeyRemote(pid,mid),[]);
+  const addUser=useCallback(async u=>{
+    if(!u.password)throw Error('A password is required for a live account');
+    const created=await createUserRemote({username:u.name,password:u.password,role:u.role==='Administrator'?'admin':'operator',
+      plant_id:u.role==='Administrator'?null:u.plantId});
+    setUsers((current)=>current.concat([{id:u.name,name:u.name,role:u.role,plant:u.plantId||'All plants',
+      plantId:u.plantId,active:true,managed:true,you:false}]));
+    return created;
+  },[]);
+  const toggleUser=useCallback(async id=>{
+    const u=users.find(x=>x.id===id);
+    if(!u||u.you)return;
+    await setUserActiveRemote(id,!u.active);
+    setUsers(all=>all.map(x=>x.id===id?{...x,active:!x.active}:x));
+  },[users]);
+  const removeUser=useCallback(async id=>{
+    await deleteUserRemote(id);setUsers(all=>all.filter(x=>x.id!==id));
+  },[]);
+  // This backend intentionally lacks edit/delete plant/machine endpoints.
+  // Do not pretend these changes persisted: surface an actionable error.
+  const notSupported=async()=>{throw Error('Backend does not expose this operation. No data was changed.');};
+  const saveSettings=notSupported;
+  const updatePlant=notSupported;
+  const updateMachine=notSupported;
+  const removePlant=notSupported;
+  const removeMachine=notSupported;
+  const requestExport=notSupported;
+  const decideExport=notSupported;
+  const getSeries=useCallback(range=>fetchSeries(range,link.today),[link.today]);
+  const shownPlants=plants;
+  const value=useMemo(()=>({
+    isLive,theme,setTheme,session,login,logout:signOut,plants:shownPlants,alerts,reasons,users,settings,link,frame,now,isAdmin,
+    addPlant,addMachine,rotateKey,addUser,toggleUser,removeUser,removePlant,removeMachine,saveSettings,getSeries,activity,
+    exportsList,requestExport,decideExport,profile,setProfile,displayName,updatePlant,updateMachine,
+    cameraScope,setCameraScope,snapshotId
+  }),[theme,session,shownPlants,alerts,reasons,users,settings,link,frame,now,isAdmin,addPlant,addMachine,rotateKey,
+    addUser,toggleUser,removeUser,getSeries,activity,exportsList,profile,displayName,cameraScope,snapshotId,setTheme,setProfile,signOut]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
-
-/** Totals used by the dashboard, plants and reports screens. */
-export function summarize(plants, alerts) {
-  const machines = plants.flatMap((p) => p.machines);
-  const running = machines.filter((m) => m.status === 'Running').length;
-  const stopped = machines.filter((m) => m.status === 'Stopped').length;
-  const offline = machines.filter((m) => m.status === 'Offline').length;
+const sumKnown = numbers=>{
+  const known=numbers.filter(n=>typeof n==='number'&&Number.isFinite(n));
+  return known.length?known.reduce((a,b)=>a+b,0):null;
+};
+export function summarize(plants,alerts){
+  const machines=plants.flatMap(p=>p.machines);
+  const running=machines.filter(m=>m.status==='Running').length;
+  const stopped=machines.filter(m=>m.status==='Stopped').length;
+  const offline=machines.filter(m=>m.status==='Offline').length;
   return {
-    machines, running, stopped, offline, total: machines.length,
-    production: machines.reduce((a, m) => a + (m.production || 0), 0),
-    runtime: machines.reduce((a, m) => a + (m.runtime || 0), 0),
-    downtime: machines.reduce((a, m) => a + (m.downtime || 0), 0),
-    target: plants.reduce((a, p) => a + (p.target || 0), 0),
-    activeAlerts: alerts.filter((a) => a.active),
+    machines,running,stopped,offline,total:machines.length,
+    production:sumKnown(machines.map(m=>m.production)),
+    runtime:sumKnown(machines.map(m=>m.runtime)),
+    downtime:sumKnown(machines.map(m=>m.downtime)),
+    target:sumKnown(plants.map(p=>p.target)),
+    // Backend events have no resolution state; count reported events as alerts,
+    // and do not imply they are unresolved.
+    activeAlerts:alerts,
   };
 }
