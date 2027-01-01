@@ -48,9 +48,9 @@ function SidebarBody({ onNavigate }) {
   const name = session?.name || 'User';
   return (
     <div className="flex h-full flex-col p-4 xl:p-5">
-      <Link to="/" onClick={onNavigate} className="flex items-center gap-3 border-b border-line px-2 pb-5">
-        <Logo className="h-11 w-11" />
-        <div><div className="font-display text-2xl font-bold leading-none">JAW AI</div><div className="mt-1 text-xs text-mute">Factory Live</div></div>
+      <Link to="/" onClick={onNavigate} className="block border-b border-line px-2 pb-5">
+        <Logo className="h-12" />
+        <div className="mt-2.5 text-[11px] font-bold uppercase tracking-[.14em] text-accent">JAW AI · Factory Live</div>
       </Link>
       <Nav onNavigate={onNavigate} />
       <div className="mt-3 border-t border-line pt-3">
@@ -88,7 +88,7 @@ function TopBar({ onMenu }) {
     <header className="no-print sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex max-w-page-xl items-center gap-2 px-4 py-2.5 sm:gap-3 sm:px-6 lg:px-8">
         <button type="button" onClick={onMenu} aria-label="Open menu" className="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-card lg:hidden"><Menu size={20} /></button>
-        <Link to="/" className="flex items-center gap-2 lg:hidden"><Logo className="h-8 w-8" /><span className="hidden font-display text-lg font-bold xs:inline">JAW AI</span></Link>
+        <Link to="/" className="flex items-center gap-2 lg:hidden"><Logo className="h-9" /></Link>
         <div className="flex-1" />
         <span className="hidden items-center gap-2 rounded-full border border-line bg-card px-4 py-2 text-sm font-semibold xl:flex"><CalendarDays size={16} aria-hidden />{longDate(now)}</span>
         <ThemeToggle />

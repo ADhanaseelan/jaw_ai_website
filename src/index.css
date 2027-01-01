@@ -4,8 +4,8 @@
 
 /* Theme tokens as "R G B" so Tailwind can add opacity. Light = yellow + white, Dark = black + yellow. */
 :root {
-  --bg: 255 253 244; --card: 255 255 255; --side: 255 255 255; --line: 239 228 184;
-  --ink: 23 20 10; --mute: 106 98 80; --soft: 255 241 189; --track: 243 235 200;
+  --bg: 244 246 250; --card: 255 255 255; --side: 255 255 255; --line: 229 233 241;
+  --ink: 23 20 10; --mute: 106 98 80; --soft: 255 244 204; --track: 235 238 245;
   --brand: 255 219 92; --on-brand: 23 20 10; --accent: 138 101 0;
   --ok: 23 128 61; --ok-bg: 221 245 228; --bad: 180 35 24; --bad-bg: 253 228 225;
   --warn: 122 82 0; --warn-bg: 255 233 168; --off: 91 91 91; --off-bg: 236 236 236;

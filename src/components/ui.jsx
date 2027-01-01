@@ -5,7 +5,7 @@ import { X } from 'lucide-react';
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
 export function Card({ className, children, as: Tag = 'section', ...rest }) {
-  return <Tag className={cx('min-w-0 rounded-2xl border border-line bg-card p-4 sm:p-5 xl:p-6', className)} {...rest}>{children}</Tag>;
+  return <Tag className={cx('min-w-0 rounded-3xl border border-line bg-card p-4 sm:p-5 xl:p-6', className)} {...rest}>{children}</Tag>;
 }
 
 const chipKinds = {
@@ -22,7 +22,7 @@ export function Btn({ to, variant = 'ghost', icon: Icon, children, className, ..
   const styles = variant === 'primary'
     ? 'bg-brand text-on-brand hover:brightness-95'
     : 'border border-line bg-card text-ink hover:bg-soft';
-  const cls = cx('inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition sm:min-h-[40px]', styles, className);
+  const cls = cx('inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-4 py-2 text-sm font-semibold transition sm:min-h-[40px]', styles, className);
   const inner = <>{Icon && <Icon size={18} aria-hidden />}{children}</>;
   return to ? <Link to={to} className={cls} {...rest}>{inner}</Link> : <button type="button" className={cls} {...rest}>{inner}</button>;
 }
@@ -46,7 +46,7 @@ export function PageHead({ eyebrow, title, sub, actions }) {
     <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
         {eyebrow && <div className="text-[11px] font-bold uppercase tracking-[.14em] text-accent">{eyebrow}</div>}
-        <h1 className="mt-1 font-display text-3xl font-bold leading-tight sm:text-4xl">{title}</h1>
+        <h1 className="mt-1 font-display text-3xl font-semibold leading-tight sm:text-4xl">{title}</h1>
         {sub && <p className="mt-1.5 text-sm text-mute">{sub}</p>}
       </div>
       {actions && <div className="no-print flex flex-wrap gap-2.5">{actions}</div>}
@@ -57,7 +57,7 @@ export function PageHead({ eyebrow, title, sub, actions }) {
 export function SectionTitle({ title, sub, right }) {
   return (
     <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0"><h2 className="font-display text-lg font-bold sm:text-xl">{title}</h2>{sub && <div className="mt-0.5 text-sm text-mute">{sub}</div>}</div>
+      <div className="min-w-0"><h2 className="font-display text-lg font-semibold sm:text-xl">{title}</h2>{sub && <div className="mt-0.5 text-sm text-mute">{sub}</div>}</div>
       {right}
     </div>
   );
@@ -142,6 +142,9 @@ export const Row = ({ label, children }) => (
   </div>
 );
 
-export const Logo = ({ className = 'h-10 w-10' }) => (
-  <svg viewBox="0 0 64 64" className={className} aria-hidden><rect width="64" height="64" rx="16" fill="rgb(var(--brand))" /><g fill="#17140A"><path d="M14 46 26 18h7L21 46z" /><path d="M26 46 38 18h7L33 46z" /><path d="M38 46 50 18h4L42 46z" /></g></svg>
+export const Logo = ({ className = 'h-10' }) => (
+  <>
+    <img src="./logo.png" alt="Nithil Innovations" className={cx('w-auto dark:hidden', className)} />
+    <img src="./logo-dark.png" alt="Nithil Innovations" className={cx('hidden w-auto dark:block', className)} />
+  </>
 );
