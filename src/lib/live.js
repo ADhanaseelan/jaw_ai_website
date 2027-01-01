@@ -135,6 +135,22 @@ export async function fetchSeries(rangeIn,todayInput,scope={}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(begin) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || begin>end || end>today) throw new Error('Invalid report range.');
   const days=Math.round((Date.parse(end)-Date.parse(begin))/864e5)+1;
   if (days>93)throw new Error('Maximum report range is 93 days.');
+  if(!scope.plantId&&!scope.machineId&&end===today&&(days===1||days===7)){
+    const snap=await request('/api/live');
+    const mapped=mapSnapshot(snap);
+    const period=days===1?'day':'week';
+    const series=mapped.performance?.[period];
+    if(series&&Array.isArray(series.labels)){
+      const rows=series.labels.map((label,i)=>{
+        const t=series.production?.[i],run=series.runtime?.[i];
+        return {key:label,full:days===1?today+' '+label+':00':dateOffset(begin,i),
+          tonnes:finite(t),run:finite(run),down:null};
+      });
+      const dayDowntime=days===1?sumKnown(mapped.plants.flatMap(p=>p.machines.map(m=>m.downtime))):null;
+      return {rows,totals:{tonnes:sumKnown(rows.map(r=>r.tonnes)),run:sumKnown(rows.map(r=>r.run)),
+        down:dayDowntime},unit:days===1?'hour':'day',reasons:[]};
+    }
+  }
   // Each dated report is independently aggregated by backend; never derive historical
   // plant production by proportional allocation of today's machine readings.
   const dates=Array.from({length:days},(_,i)=>dateOffset(begin,i));
@@ -147,7 +163,7 @@ export async function fetchSeries(rangeIn,todayInput,scope={}) {
     run:sumKnown(rows.map(r=>r.run)),
     down:sumKnown(rows.map(r=>r.down)),
   };
-  const enriched=rows.map(r=>({...r,tonnes:r.tonnes??0,run:r.run??0,down:r.down??0,
+  const enriched=rows.map(r=>({...r,
     key:days===1?r.full:days<=7?new Date(r.full+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'short',timeZone:'UTC'}):r.full.slice(5)}));
   return {rows:enriched,totals,unit:days===1?'day':'day',reasons:[]};
 }
