@@ -79,10 +79,11 @@ function ThemeToggle() {
 }
 
 function ApprovalsDialog({ open, onClose }) {
-  const { exportsList, decideExport } = useApp();
+  const { exportsList, decideExport, isLive } = useApp();
   const pending = exportsList.filter((x) => x.status === 'Pending approval');
   return (
     <Modal open={open} onClose={onClose} title="Approvals">
+      {isLive && !pending.length && <p className="mb-3 rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm text-warn">Approval requests are not connected to the server yet. They will appear here once the server supports them.</p>}
       <ul className="space-y-3">
         {pending.map((x) => (
           <li key={x.id} className="rounded-2xl border border-line bg-bg/60 p-3.5">
@@ -90,7 +91,7 @@ function ApprovalsDialog({ open, onClose }) {
             <div className="mt-1 text-sm text-mute">30-day PDF · {x.from} to {x.to}</div>
             <div className="mt-3 flex gap-2"><Btn variant="primary" onClick={() => decideExport(x.id, 'Approved')}>Approve</Btn><Btn onClick={() => decideExport(x.id, 'Rejected')}>Reject</Btn></div>
           </li>))}
-        {!pending.length && <li className="py-6 text-center text-sm text-mute">Nothing is waiting for approval.</li>}
+        {!pending.length && !isLive && <li className="py-6 text-center text-sm text-mute">Nothing is waiting for approval.</li>}
       </ul>
     </Modal>
   );
@@ -144,7 +145,7 @@ function TopBar({ onMenu }) {
         <Link to="/alerts" aria-label={`Alerts, ${active} active`} className="relative flex h-11 w-11 items-center justify-center rounded-full border border-line bg-card">
           <Bell size={18} aria-hidden />{active > 0 && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-bad ring-2 ring-card" />}
         </Link>
-        {isAdmin && !isLive && (
+        {isAdmin && (
           <button type="button" onClick={() => setDlg('approvals')} aria-label={`Approvals, ${pendingCount} waiting`} title="Approvals" className="relative flex h-11 w-11 items-center justify-center rounded-full border border-line bg-card">
             <ClipboardCheck size={18} aria-hidden />
             {pendingCount > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-brand px-1 text-[11px] font-bold text-on-brand ring-2 ring-bg">{pendingCount}</span>}
