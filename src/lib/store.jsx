@@ -155,7 +155,7 @@ export function AppProvider({children}){
   const removeMachine=notSupported;
   const requestExport=notSupported;
   const decideExport=notSupported;
-  const getSeries=useCallback(range=>fetchSeries(range,link.today),[link.today]);
+  const getSeries=useCallback((range,scope)=>fetchSeries(range,link.today,scope),[link.today]);
   const shownPlants=plants;
   const value=useMemo(()=>({
     isLive,theme,setTheme,session,login,logout:signOut,plants:shownPlants,alerts,reasons,users,settings,link,frame,now,isAdmin,
