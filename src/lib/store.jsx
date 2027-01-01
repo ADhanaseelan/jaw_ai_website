@@ -3,7 +3,8 @@ import {
   clearToken,connectCamera,connectLive,createMachineRemote,createPlantRemote,
   createUserRemote,deleteUserRemote,fetchActivity,fetchProfile,fetchSeries,fetchUsers,
   hasToken,isLive,login as apiLogin,logoutRemote,mapSnapshot,request,
-  rotateKeyRemote,setExpiredHandler,setUserActiveRemote,updateProfileRemote
+  rotateKeyRemote,setExpiredHandler,setUserActiveRemote,updateProfileRemote,
+  fetchApprovals,submitApproval as submitApprovalRemote,reviewApproval as reviewApprovalRemote
 } from './live';
 
 const Ctx=createContext(null);
@@ -30,6 +31,8 @@ export function AppProvider({children}){
   const [profile,setProfileState]=useState({name:'',photo:''});
   const [activity,setActivity]=useState([]);
   const [exportsList,setExports]=useState([]);
+  const [approvals,setApprovals]=useState([]);
+  const [approvalError,setApprovalError]=useState('');
   const [link,setLink]=useState(EMPTY_LINK);
   const [frame,setFrame]=useState(null);
   const [cameraScope,setCameraScope]=useState(null);
@@ -46,7 +49,7 @@ export function AppProvider({children}){
   const logout=useCallback(()=>{
     clearToken();write('jaw-live-session',null);setSession(null);
     setPlants([]);setAlerts([]);setReasons([]);setUsers([]);
-    setSettings({});setActivity([]);setExports([]);setFrame(null);setCameraScope(null);
+    setSettings({});setActivity([]);setExports([]);setApprovals([]);setApprovalError('');setFrame(null);setCameraScope(null);
     setLink(EMPTY_LINK);
   },[]);
   useEffect(()=>{setExpiredHandler(logout);},[logout]);
@@ -81,6 +84,39 @@ export function AppProvider({children}){
       },
     });
   },[session?.name]);
+  const refreshApprovals=useCallback(async()=>{
+    if(!hasToken())return;
+    try{
+      const items=await fetchApprovals();
+      setApprovals(items);
+      setApprovalError('');
+    }catch(e){setApprovalError(e.message||'Unable to load approvals.');}
+  },[]);
+  const submitChange=useCallback(async(kind,payload)=>{
+    const result=await submitApprovalRemote(kind,payload);
+    await refreshApprovals();
+    return result;
+  },[refreshApprovals]);
+  const reviewChange=useCallback(async(id,decision,note)=>{
+    const result=await reviewApprovalRemote(id,decision,note);
+    await refreshApprovals();
+    if(decision==='approve'){
+      const latest=mapSnapshot(await request('/api/live'));
+      setPlants(latest.plants);
+      setAlerts(latest.alerts);
+      if(sessionRef.current?.role==='admin'){
+        const data=await fetchUsers();
+        setUsers(data.map(x=>({...safeUser(x),you:x.username===sessionRef.current?.name})));
+      }
+    }
+    return result;
+  },[refreshApprovals]);
+  useEffect(()=>{
+    if(!session||session.role!=='admin')return undefined;
+    void refreshApprovals();
+    const timer=setInterval(refreshApprovals,12000);
+    return()=>clearInterval(timer);
+  },[session?.name,session?.role,refreshApprovals]);
   useEffect(()=>{
     if(!session||session.role!=='admin')return;
     let dead=false;
@@ -118,24 +154,23 @@ export function AppProvider({children}){
     const s=mapSnapshot(await request('/api/live'));
     setPlants(s.plants);setAlerts(s.alerts);
   },[]);
-  const addPlant=useCallback(async p=>{
-    await createPlantRemote({id:p.code,name:p.name,client:p.client||p.name,district:p.district||p.city||'',logo:'default'});
-    await refreshRegistry();
-  },[refreshRegistry]);
-  const addMachine=useCallback(async(pid,m)=>{
-    const result=await createMachineRemote(pid,{id:m.code,name:m.name,type:m.type||m.role||'Jaw Crusher',source:['plc','api'].includes(m.source)?m.source:'api',camera_id:m.camera||null});
-    await refreshRegistry();
-    return result; // ingest_key must only be shown at creation time; never logged.
-  },[refreshRegistry]);
+  const addPlant=useCallback(async p=>
+    submitChange('plant',{id:p.code,name:p.name,client:p.client||p.name,
+      district:p.district||p.city||'',logo:'default'})
+  ,[submitChange]);
+  const addMachine=useCallback(async(pid,m)=>
+    submitChange('machine',{plant_id:pid,id:m.code,name:m.name,
+      type:m.type||m.role||'Jaw Crusher',
+      source:['plc','api'].includes(m.source)?m.source:'api',
+      camera_id:m.camera||null})
+  ,[submitChange]);
   const rotateKey=useCallback(async(pid,mid)=>rotateKeyRemote(pid,mid),[]);
   const addUser=useCallback(async u=>{
     if(!u.password)throw Error('A password is required for a live account');
-    const created=await createUserRemote({username:u.name,password:u.password,role:u.role==='Administrator'?'admin':'operator',
+    return submitChange('user',{username:u.name,password:u.password,
+      role:u.role==='Administrator'?'admin':'operator',
       plant_id:u.role==='Administrator'?null:u.plantId});
-    setUsers((current)=>current.concat([{id:u.name,name:u.name,role:u.role,plant:u.plantId||'All plants',
-      plantId:u.plantId,active:true,managed:true,you:false}]));
-    return created;
-  },[]);
+  },[submitChange]);
   const toggleUser=useCallback(async id=>{
     const u=users.find(x=>x.id===id);
     if(!u||u.you)return;
@@ -161,9 +196,10 @@ export function AppProvider({children}){
     isLive,theme,setTheme,session,login,logout:signOut,plants:shownPlants,alerts,reasons,users,settings,link,frame,now,isAdmin,
     addPlant,addMachine,rotateKey,addUser,toggleUser,removeUser,removePlant,removeMachine,saveSettings,getSeries,activity,
     exportsList,requestExport,decideExport,profile,setProfile,displayName,updatePlant,updateMachine,
-    cameraScope,setCameraScope,snapshotId
+    cameraScope,setCameraScope,snapshotId,approvals,approvalError,refreshApprovals,reviewChange
   }),[theme,session,shownPlants,alerts,reasons,users,settings,link,frame,now,isAdmin,addPlant,addMachine,rotateKey,
-    addUser,toggleUser,removeUser,getSeries,activity,exportsList,profile,displayName,cameraScope,snapshotId,setTheme,setProfile,signOut]);
+    addUser,toggleUser,removeUser,getSeries,activity,exportsList,profile,displayName,cameraScope,snapshotId,setTheme,setProfile,signOut,
+    approvals,approvalError,refreshApprovals,reviewChange]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 const sumKnown = numbers=>{
