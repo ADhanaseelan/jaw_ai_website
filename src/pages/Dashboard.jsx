@@ -1,20 +1,23 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, AlertTriangle, ArrowRight, Clock, Factory } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, ChevronRight, Clock, Factory, HardDrive } from 'lucide-react';
 import { summarize, useApp } from '../lib/store';
 import { useSeries, useTitle } from '../lib/hooks';
 import { hours, num, pct } from '../lib/format';
-import { Btn, Card, Chip, Mini, Segmented, Tile, cx } from '../components/ui';
+import { Btn, Card, Chip, Mini, Modal, Segmented, StatusChip, Tile, cx } from '../components/ui';
 import { Donut, ProdChart, donutColors } from '../components/charts';
 import { PlantSummary } from '../components/PlantCards';
 
-const Kpi = ({ icon, label, value, unit, note }) => (
-  <Card className="flex flex-col !p-3.5 sm:!p-5">
+const Kpi = ({ icon, label, value, unit, note, onClick, to }) => {
+  const click = onClick ? { as: 'button', type: 'button', onClick, 'aria-haspopup': 'dialog' } : to ? { as: Link, to } : {};
+  return (
+  <Card {...click} className={cx('flex flex-col !p-3.5 sm:!p-5', (onClick || to) && 'w-full text-left transition hover:-translate-y-0.5 hover:border-accent hover:shadow-lg focus-visible:-translate-y-0.5')}>
     <div className="flex items-start justify-between gap-3"><span className="text-sm text-mute">{label}</span><Tile icon={icon} size="sm" /></div>
     <div className="mt-2 font-display text-2xl font-bold tabular xs:text-3xl sm:text-4xl">{value}{unit && <span className="ml-1.5 text-lg font-medium text-mute">{unit}</span>}</div>
-    <div className="mt-3 border-t border-line pt-2.5 text-xs text-mute sm:text-[13px]">{note}</div>
+    <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5 text-xs text-mute sm:text-[13px]"><span>{note}</span>{(onClick || to) && <ChevronRight size={16} aria-hidden className="shrink-0" />}</div>
   </Card>
-);
+  );
+};
 
 function Hero({ s, target }) {
   const percent = pct(s.production, target);
@@ -49,6 +52,8 @@ export default function Dashboard() {
   const [range, setRange] = useState('today');
   const [show, setShow] = useState({ prod: true, run: true });
   const { data, loading, error } = useSeries(range);
+  const [list, setList] = useState(null); // 'plants' | 'running'
+  const runningList = plants.flatMap((p) => p.machines.filter((m) => m.status === 'Running').map((m) => ({ ...m, plant: p })));
   const stopped = s.machines.find((m) => m.status === 'Stopped');
   const stoppedPlant = stopped && plants.find((p) => p.machines.includes(stopped));
   const warnings = s.activeAlerts.filter((a) => a.level === 'Warning').length;
@@ -68,9 +73,9 @@ export default function Dashboard() {
       <Hero s={s} target={s.target} />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <Kpi icon={Factory} label="Total plants" value={plants.length} note="Registered sites" />
-        <Kpi icon={Activity} label="Running machines" value={`${s.running} / ${s.total}`} note={`${s.stopped + s.offline} not running`} />
-        <Kpi icon={AlertTriangle} label="Active alerts" value={s.activeAlerts.length} note={`${alarms} alarm${alarms === 1 ? '' : 's'} · ${warnings} warning${warnings === 1 ? '' : 's'}`} />
+        <Kpi icon={Factory} label="Total plants" value={plants.length} note="Tap to see plants" onClick={() => setList('plants')} />
+        <Kpi icon={Activity} label="Running machines" value={`${s.running} / ${s.total}`} note={`${s.stopped + s.offline} not running · tap to see`} onClick={() => setList('running')} />
+        <Kpi icon={AlertTriangle} label="Active alerts" value={s.activeAlerts.length} note={`${alarms} alarm${alarms === 1 ? '' : 's'} · ${warnings} warning${warnings === 1 ? '' : 's'}`} to="/alerts" />
         <Kpi icon={Clock} label="Runtime today" value={num(s.runtime, 1)} unit="h" note="Machine-hours, all plants" />
       </div>
 
@@ -127,6 +132,38 @@ export default function Dashboard() {
         </div>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 3xl:grid-cols-3">{plants.map((p) => <PlantSummary key={p.id} p={p} />)}</div>
       </section>
+
+      <Modal open={list === 'plants'} onClose={() => setList(null)} title={`Plants (${plants.length})`}>
+        <ul className="space-y-2.5">
+          {plants.map((p) => {
+            const run = p.machines.filter((m) => m.status === 'Running').length;
+            return (
+              <li key={p.id}>
+                <Link to={`/plants/${p.id}`} onClick={() => setList(null)} className="flex items-center gap-3 rounded-2xl border border-line p-3 transition hover:border-accent hover:bg-soft">
+                  <Tile icon={Factory} size="sm" />
+                  <div className="min-w-0 flex-1"><div className="truncate font-semibold">{p.name}{p.client ? ` · ${p.client}` : ''}</div><div className="truncate text-xs text-mute">{[p.city, `${run}/${p.machines.length} running`].filter(Boolean).join(' · ')}</div></div>
+                  <ChevronRight size={18} className="shrink-0 text-mute" aria-hidden />
+                </Link>
+              </li>);
+          })}
+          {!plants.length && <li className="py-6 text-center text-sm text-mute">No plants yet.</li>}
+        </ul>
+        <p className="mt-3 text-xs text-mute">Tap a plant to open its details.</p>
+      </Modal>
+      <Modal open={list === 'running'} onClose={() => setList(null)} title={`Running machines (${runningList.length})`}>
+        <ul className="space-y-2.5">
+          {runningList.map((m) => (
+            <li key={m.id}>
+              <Link to={`/plants/${m.plant.id}/machines/${m.id}`} onClick={() => setList(null)} className="flex items-center gap-3 rounded-2xl border border-line p-3 transition hover:border-accent hover:bg-soft">
+                <Tile icon={HardDrive} size="sm" />
+                <div className="min-w-0 flex-1"><div className="truncate font-semibold">{m.name}</div><div className="truncate text-xs text-mute">{m.plant.name}{m.hz != null ? ` · ${num(m.hz, 1)} Hz` : ''}{m.tph != null ? ` · ${num(m.tph)} TPH` : ''}</div></div>
+                <StatusChip status="Running" /><ChevronRight size={18} className="shrink-0 text-mute" aria-hidden />
+              </Link>
+            </li>))}
+          {!runningList.length && <li className="py-6 text-center text-sm text-mute">No machine is running right now.</li>}
+        </ul>
+        <p className="mt-3 text-xs text-mute">Tap a machine to open its details.</p>
+      </Modal>
     </>
   );
 }
