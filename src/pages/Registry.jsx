@@ -10,9 +10,10 @@ export default function Registry() {
   const [del, setDel] = useState(null); // {plant} or {plant, machine}
   const [q, setQ] = useState('');
   const [dlg, setDlg] = useState(null); // {type:'plant'|'machine'|'key', plantId?, machine?, key?}
-  const blank = { code: '', name: '', client: '', district: '', logo: 'Nithil / default', type: '', camera: '', source: 'Direct Modbus PLC / AI', photo: '' };
+  const blank = { code: '', name: '', client: '', district: '', logo: 'Nithil / default', type: '', camera: '', source: 'plc', photo: '' };
   const [f, setF] = useState(blank);
   const [err, setErr] = useState('');
+  const [busy,setBusy]=useState(false);
   const open = (d) => {
     setErr('');
     if (d.edit && d.type === 'plant') { const p = d.plant; setF({ ...blank, code: p.code || '', name: p.name, client: p.client || '', district: p.city || '', logo: p.logo || blank.logo, photo: p.photo || '' }); }
@@ -22,7 +23,7 @@ export default function Registry() {
   };
   const list = plants.map((p) => ({ ...p, machines: p.machines.filter((m) => !q || `${p.name} ${m.name} ${m.code}`.toLowerCase().includes(q.toLowerCase()) || p.name.toLowerCase().includes(q.toLowerCase())) }))
     .filter((p) => !q || p.machines.length || p.name.toLowerCase().includes(q.toLowerCase()));
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     const code = f.code.trim(); const name = f.name.trim();
     if (!code || !name) return setErr(dlg.type === 'plant' ? 'Enter the plant ID and the plant name.' : 'Enter the machine ID and the machine name.');
@@ -30,19 +31,24 @@ export default function Registry() {
     if (dlg.type === 'plant') {
       if (plants.some((p) => p.id !== dlg.plant?.id && same(p.code || ''))) return setErr('This plant ID is already used.');
       const v = { code, name, client: f.client.trim(), city: f.district.trim(), logo: f.logo, photo: f.photo };
-      if (dlg.edit) updatePlant(dlg.plant.id, v); else addPlant({ ...v, district: v.city });
+      if (dlg.edit) return setErr('Editing plants is not available through this API.');
+      try{setBusy(true);await addPlant({...v,district:v.city});setDlg(null);}catch(e){setErr(e.message)}finally{setBusy(false)}
+      return;
     } else {
       if (plants.some((p) => p.machines.some((m) => m.id !== dlg.machine?.id && same(m.code || '')))) return setErr('This machine ID is already used.');
       const v = { code, name, role: f.type.trim(), camera: f.camera.trim(), protocol: f.source, photo: f.photo };
-      if (dlg.edit) updateMachine(dlg.plantId, dlg.machine.id, v); else addMachine(dlg.plantId, { code, name, type: v.role, camera: v.camera, source: v.protocol, photo: v.photo });
+      if (dlg.edit) return setErr('Editing machines is not available through this API.');
+      try{setBusy(true);const result=await addMachine(dlg.plantId,{code,name,type:v.role,camera:v.camera,source:v.protocol});
+        setDlg({type:'key',machine:{name},key:result.ingest_key});
+      }catch(e){setErr(e.message)}finally{setBusy(false)}
+      return;
     }
-    setDlg(null);
   };
   return (
     <>
-      <PageHead eyebrow="Administration" title="Plant management" actions={!isLive && <><Btn variant="primary" icon={Plus} onClick={() => open({ type: 'plant' })}>Add plant</Btn>
+      <PageHead eyebrow="Administration" title="Plant management" actions={<><Btn variant="primary" icon={Plus} onClick={() => open({ type: 'plant' })}>Add plant</Btn>
         <Btn icon={Plus} onClick={() => plants[0] && open({ type: 'machine', plantId: plants[0].id })} disabled={!plants.length}>Add machine</Btn></>} />
-      {isLive && <p className="rounded-xl bg-warn-bg px-4 py-3 text-sm text-warn">This server hosts one plant and one machine, set in its .env file. Adding plants and machines here needs a server update, so this page is read-only for now.</p>}
+      <p className="rounded-xl bg-soft px-4 py-3 text-sm text-mute">Plant and machine registrations are saved to the AWS backend. Editing and deleting existing records are not supported by the current API.</p>
       <Card>
         <SectionTitle title="Register plants & machines" right={<Tile icon={Factory} size="sm" />} />
         <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
@@ -55,7 +61,7 @@ export default function Registry() {
               <div className="flex flex-wrap items-center gap-3">
                 <Avatar src={p.photo} round={false} className="h-11 w-11 !rounded-xl font-display" initials={'P' + (p.name.match(/\d+/)?.[0] ?? p.name[0])} />
                 <div className="min-w-0 flex-1"><div className="truncate font-bold">{p.client ? `${p.name} · ${p.client}` : p.name}</div><div className="truncate text-sm text-mute">{[p.code, p.city].filter(Boolean).join(' · ')}</div></div>
-                {!isLive && <Btn icon={Plus} onClick={() => open({ type: 'machine', plantId: p.id })}>Add machine</Btn>}
+                {<Btn icon={Plus} onClick={() => open({ type: 'machine', plantId: p.id })}>Add machine</Btn>}
                 {!isLive && <Btn icon={Pencil} aria-label={`Edit ${p.name}`} onClick={() => open({ type: 'plant', edit: true, plant: p })}>Edit</Btn>}
                 {!isLive && <Btn icon={Trash2} className="!text-bad" aria-label={`Delete ${p.name}`} onClick={() => setDel({ plant: p })}>Delete</Btn>}
               </div>
@@ -85,7 +91,7 @@ export default function Registry() {
               <Field label="Client / company" value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })} placeholder="Company name" />
               <Field label="District" value={f.district} onChange={(e) => setF({ ...f, district: e.target.value })} placeholder="District" />
               <SelectField label="Company logo" value={f.logo} onChange={(e) => setF({ ...f, logo: e.target.value })} options={['Nithil / default']} />
-              <PhotoField label="Plant photo" value={f.photo} onChange={(photo) => setF({ ...f, photo })} />
+              <p className="text-xs text-mute">Plant photos cannot be uploaded through the existing backend registration API.</p>
             </>) : (
             <>
               {!dlg?.edit && <SelectField label="Plant" value={dlg?.plantId} onChange={(e) => setDlg({ ...dlg, plantId: e.target.value })} options={plants.map((p) => ({ value: p.id, label: p.client ? `${p.name} · ${p.client}` : p.name }))} />}
@@ -93,15 +99,15 @@ export default function Registry() {
               <Field label="Machine name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Jaw Crusher 01" />
               <Field label="Machine type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} placeholder="Primary crusher" />
               <Field label="Camera ID (optional)" value={f.camera} onChange={(e) => setF({ ...f, camera: e.target.value })} placeholder="CAM-01" />
-              <SelectField label="Gateway source" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} options={['Direct Modbus PLC / AI', 'API gateway']} />
-              <PhotoField label="Machine photo" value={f.photo} onChange={(photo) => setF({ ...f, photo })} />
+              <SelectField label="Gateway source" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} options={[{value:'plc',label:'Direct PLC'},{value:'api',label:'API gateway'}]} />
+              <p className="text-xs text-mute">Machine photos are not supported by the registration API.</p>
             </>)}
           {err && <p role="alert" className="rounded-xl bg-bad-bg px-3.5 py-2.5 text-sm text-bad">{err}</p>}
-          <div className="flex justify-end gap-2.5 pt-2"><Btn onClick={() => setDlg(null)}>Cancel</Btn><Btn variant="primary" type="submit">{dlg?.edit ? 'Save changes' : dlg?.type === 'plant' ? 'Save plant' : 'Save machine'}</Btn></div>
+          <div className="flex justify-end gap-2.5 pt-2"><Btn onClick={() => setDlg(null)}>Cancel</Btn><Btn variant="primary" disabled={busy} type="submit">{dlg?.edit ? 'Save changes' : dlg?.type === 'plant' ? 'Save plant' : 'Save machine'}</Btn></div>
         </form>
       </Modal>
       <Modal open={dlg?.type === 'key'} onClose={() => setDlg(null)} title="New machine key">
-        <p className="text-sm text-mute">New key for <b className="text-ink">{dlg?.machine?.name}</b>. Copy it now, it is not shown again. (Demo key, it does not connect to a real machine.)</p>
+        <p className="text-sm text-mute">New key for <b className="text-ink">{dlg?.machine?.name}</b>. Copy it now, it is not shown again. This is a real machine ingest key; protect it as a secret.</p>
         <code className="mt-3 block break-all rounded-xl bg-bg p-3 text-xs">{dlg?.key}</code>
         <div className="mt-4 flex justify-end gap-2.5"><Btn icon={Copy} onClick={() => navigator.clipboard?.writeText(dlg.key)}>Copy</Btn><Btn variant="primary" onClick={() => setDlg(null)}>Done</Btn></div>
       </Modal>
