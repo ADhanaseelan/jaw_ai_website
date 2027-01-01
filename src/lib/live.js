@@ -1,132 +1,218 @@
-// Talks to the Jaw AI backend (FastAPI). Used only when VITE_API_URL is set, otherwise the site runs on demo data.
-// The same server the mobile app uses: REST for login/reports/settings and a WebSocket that pushes live data.
-import { spanToHours } from './format';
+// Live-only integration with Jaw AI FastAPI multi-plant backend.
+// No demo fallback, no fake telemetry, and no machine-control endpoints.
+export const API_URL = (import.meta.env.VITE_API_URL || 'https://13.204.243.60').trim().replace(/\/+$/, '');
+export const isLive = true;
 
-export const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
-export const isLive = Boolean(API_URL);
-
+const ACCESS_KEY = 'jaw-live-token';
+const SESSION_KEY = 'jaw-session-token';
 let token = null;
 let onExpired = () => {};
-const store = {
-  get: () => { try { return localStorage.getItem('token'); } catch { return null; } },
-  set: (v) => { try { v ? localStorage.setItem('token', v) : localStorage.removeItem('token'); } catch { /* ignore */ } },
+const fromStorage = () => {
+  try { return sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(ACCESS_KEY); }
+  catch { return null; }
 };
+const getToken = () => token || (token = fromStorage());
+export const hasToken = () => Boolean(getToken());
+export const clearToken = () => {
+  token = null;
+  try { localStorage.removeItem(ACCESS_KEY); sessionStorage.removeItem(SESSION_KEY); localStorage.removeItem('token'); } catch { /* private browsing */ }
+};
+export const setExpiredHandler = fn => { onExpired = fn; };
 
-export const hasToken = () => Boolean((token ||= store.get()));
-export const clearToken = () => { token = null; store.set(null); };
-export const setExpiredHandler = (fn) => { onExpired = fn; };
-
-async function request(path, options = {}) {
-  let reply;
+const configured = () => {
+  if (!/^https:\/\//.test(API_URL) && !/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(API_URL))
+    throw new Error('VITE_API_URL must be an HTTPS server address.');
+  return API_URL;
+};
+export async function request(path, options = {}) {
+  const auth = getToken();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  let res;
   try {
-    reply = await fetch(`${API_URL}${path}`, {
+    res = await fetch(configured() + path, {
       ...options,
-      headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(options.body && { 'Content-Type': 'application/json' }) },
-      signal: AbortSignal.timeout(8000),
+      headers: { ...(auth ? { Authorization: 'Bearer ' + auth } : {}), ...(options.body ? {'Content-Type':'application/json'} : {}), ...(options.headers || {}) },
+      signal: options.signal || controller.signal, cache: 'no-store',
     });
   } catch {
-    throw new Error('Cannot reach the server. Check the internet connection and the server address.');
+    throw new Error('Cannot reach AWS backend. Check HTTPS certificate, CORS allowlist and network.');
+  } finally { clearTimeout(timeout); }
+  if (res.status === 401) { clearToken(); onExpired(); throw new Error('Session expired. Sign in again.'); }
+  if (!res.ok) {
+    const detail = await res.json().then(b => b.detail).catch(() => null);
+    throw new Error(typeof detail === 'string' ? detail : 'AWS API returned '+res.status);
   }
-  if (reply.status === 401 && token) onExpired();
-  if (!reply.ok) {
-    const detail = await reply.json().then((b) => b.detail).catch(() => null);
-    throw new Error(typeof detail === 'string' ? detail : `Server error ${reply.status}`);
-  }
-  return reply;
+  return res.status === 204 ? {} : res.json();
 }
-
-export async function login(username, password, remember) {
-  token = null;
-  const body = await (await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password, remember }) })).json();
-  token = body.token;
-  store.set(remember ? token : null);
-  return body.user;
+export async function login(username,password,remember=false) {
+  const result = await request('/api/auth/login',{method:'POST',body:JSON.stringify({username,password,remember})});
+  if (!result?.token || !result?.role) throw new Error('Unexpected authentication response from backend');
+  token = result.token;
+  try {
+    localStorage.removeItem(ACCESS_KEY); sessionStorage.removeItem(SESSION_KEY);
+    (remember ? localStorage : sessionStorage).setItem(remember ? ACCESS_KEY : SESSION_KEY,token);
+  } catch { /* app remains signed in for this tab */ }
+  return {name:result.user || username,role:result.role,plantId:result.plant_id};
 }
-
-export const saveSettings = (values) => request('/api/settings', { method: 'PUT', body: JSON.stringify(values) });
-
-const iso = (d) => d.toISOString().slice(0, 10);
-/** Production per hour (today) or per day (week / month) from the server's report endpoint. */
-export async function fetchSeries(rangeIn, today) {
-  let range = rangeIn; let end = new Date(`${today}T00:00:00Z`); let start = new Date(end);
-  if (typeof rangeIn === 'object') {
-    start = new Date(`${rangeIn.from}T00:00:00Z`); end = new Date(`${rangeIn.to}T00:00:00Z`);
-    const n = Math.round((end - start) / 864e5) + 1;
-    range = n === 1 ? 'today' : n <= 7 ? 'week' : 'month';
-  } else start.setUTCDate(end.getUTCDate() - (range === 'week' ? 6 : range === 'month' ? 29 : 0));
-  const mode = range === 'today' ? 'Day' : range === 'week' ? 'Week' : 'Month';
-  const r = await (await request(`/api/reports?mode=${mode}&start=${iso(start)}&end=${iso(end)}`)).json();
-  const total = r.rows.reduce((a, x) => a + x.tonnes, 0);
-  const rows = r.rows.map((x) => ({
-    key: range === 'today' ? x.key : range === 'week' ? new Date(`${x.key}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' }) : x.key.slice(8),
-    full: x.key, tonnes: x.tonnes, down: x.down, run: total ? +(r.totals.run * (x.tonnes / total)).toFixed(1) : 0,
+export async function logoutRemote() {
+  try { await request('/api/auth/logout',{method:'POST'}); } catch { /* clear locally regardless */ }
+  finally { clearToken(); }
+}
+const secToHours = value => {
+  if (value == null) return null;
+  if (typeof value === 'number' && Number.isFinite(value)) return value/3600;
+  const m = /^(\d+):(\d{2}):(\d{2})$/.exec(value);
+  return m ? +(Number(m[1]) + Number(m[2])/60 + Number(m[3])/3600).toFixed(4) : null;
+};
+const finite = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
+const pretty = value => value ? value[0] + value.slice(1).toLowerCase() : null;
+const imagePath = src => {
+  // API returns site-relative image assets. Preserve them for the frontend host;
+  // never load sensitive API URLs or invent a machine photo.
+  if (typeof src !== 'string' || !src.startsWith('/') || src.startsWith('//')) return '';
+  return src;
+};
+export function mapSnapshot(packet) {
+  const s = packet?.type === 'snapshot' ? packet.data : packet;
+  if (!s || !Array.isArray(s.plants) || !Array.isArray(s.alerts)) throw new Error('Unsupported live API snapshot');
+  const plants = s.plants.map(p => ({
+    id:p.id,code:p.id,name:p.name,client:p.client,city:p.district || '',
+    image:imagePath(p.image),photo:imagePath(p.image),target:null,power:null,
+    gateway:p.machines.some(m => m.online) ? 'Online' : 'Offline',
+    assignedUsers:p.assignedUsers,
+    machines:(p.machines||[]).map(m => ({
+      id:m.id,code:m.id,name:m.name,role:m.type||'Machine',protocol:m.source||'API',
+      cameraId:m.cameraId, status:!m.online||m.state==='UNKNOWN'?'Offline':pretty(m.state),
+      online:m.online===true,lastSeen:m.lastSeen||null,updated:m.lastSeen
+        ? new Date(m.lastSeen).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})
+        : 'No reading',since:'—', stopReason:null,
+      hz:finite(m.hz),reqHz:finite(m.targetHz),amps:finite(m.amps),tph:null,
+      runtime:secToHours(m.runtime),downtime:secToHours(m.downtime),
+      production:finite(m.production),alerts:Number.isFinite(m.alertCount)?m.alertCount:0,
+      mode:pretty(m.mode),feeder:pretty(m.feeder),confidence:finite(m.aiConfidence),
+      hasReadings:!!m.hasReadings,photo:null,
+    })),
   }));
-  return { rows, totals: r.totals, unit: range === 'today' ? 'hour' : 'day', reasons: r.reasons };
-}
-
-/** The server describes one machine in one plant; turn that into the plants/machines shape the website uses. */
-export function mapSnapshot(s) {
-  const l = s.live;
-  const on = s.online;
-  const now = new Date();
-  const mins = (t) => { const m = /^(\d+):(\d+)$/.exec(t); return m ? +m[1] * 60 + +m[2] : -1; };
-  const alerts = s.alerts.map((a) => ({
-    id: a.id, time: a.time, plant: s.machine.plant, machine: s.machine.name, text: a.name, level: a.type,
-    active: now.getHours() * 60 + now.getMinutes() - mins(a.time) <= 60 && mins(a.time) >= 0,
-  }));
-  const status = !on.plc ? 'Offline' : l.running ? 'Running' : 'Stopped';
-  const title = (v) => (v ? v[0] + v.slice(1).toLowerCase() : null);
-  const machine = {
-    id: 'm1', name: s.machine.name, role: 'Primary', code: '', protocol: 'PLC', status,
-    hz: l.hz, reqHz: l.hzTarget, tph: l.tph, runtime: spanToHours(l.runtime), downtime: spanToHours(l.downtime), production: l.tonnes,
-    alerts: alerts.length, mode: title(l.mode), feeder: title(l.feeder), confidence: l.confidence, since: l.since, updated: l.updated,
-    stopReason: null, stops: l.stops, online: on, hzMin: l.hzMin, hzMax: l.hzMax, ampsLimit: l.ampsLimit, detections: l.detections || [],
-  };
+  const ids = new Map(plants.flatMap(p => p.machines.map(m => [p.id+'/'+m.id,{plant:p.name,machine:m.name}])));
+  const alerts = s.alerts.map(a => {
+    const names = ids.get(a.plantId+'/'+a.machineId);
+    return {
+      id:a.id,plantId:a.plantId,machineId:a.machineId,plant:names?.plant||a.plantId,
+      machine:names?.machine||a.machineId,time:a.time||'',timestamp:a.timestamp||null,
+      text:a.text||'',level:a.severity||'Info',
+      // Backend does not expose acknowledgement/resolution, so don't claim "active".
+      active:a.active===true,
+    };
+  });
   return {
-    plants: [{ id: 'p1', name: s.machine.plant, city: '', code: '', target: l.target, power: null, gateway: on.plc ? 'Online' : 'Offline', machines: [machine] }],
-    alerts,
-    reasons: (s.reasons || []).map((r) => [r[0], r[1]]),
-    settings: { hz_target: l.hzTarget, hz_min: l.hzMin, hz_max: l.hzMax, amps_limit: l.ampsLimit, target_tonnes: l.target },
-    today: s.today, role: s.role, online: on, simulated: s.simulated,
+    plants,alerts,reasons:[],settings:{},today:s.today,role:s.role,
+    performance:s.performance||{},generatedAt:s.generatedAt,
+    online:{plc:plants.some(p=>p.machines.some(m=>m.online)),camera:false},
+    simulated:false,
   };
 }
-
-/** Live link (WebSocket): data every ~2 s and a camera picture ~2 times a second. Reconnects on its own. */
-export function connectLive({ onSnapshot, onFrame, onLost }) {
-  let stopped = false, current = 0, retry = 0, timer, watchdog, socket;
-
-  const lost = (message) => {
-    current += 1;
-    clearTimeout(watchdog);
-    try { socket?.close(); } catch { /* already closed */ }
-    onLost(message);
-    timer = setTimeout(connect, Math.min(1000 * 2 ** retry, 15000));
-    retry += 1;
+const dayISO = d => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+const dateOffset = (date,offset) => { const d = new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10); };
+const parseDuration = s => secToHours(s);
+const sumKnown = a => { const nums=a.filter(x=>x!=null); return nums.length?nums.reduce((x,y)=>x+y,0):null; };
+const oneDate = async day => {
+  const s = await request('/api/reports?start='+day+'&end='+day);
+  const machines=s.plants.flatMap(p=>p.machines);
+  return {
+    full:day,key:day,tonnes:sumKnown(machines.map(m=>finite(m.production))),
+    run:sumKnown(machines.map(m=>parseDuration(m.runtime))),
+    down:sumKnown(machines.map(m=>parseDuration(m.downtime))),
   };
+};
+export async function fetchSeries(rangeIn,todayInput) {
+  const today=todayInput || dayISO(new Date());
+  const begin=typeof rangeIn==='object'?rangeIn.from:dateOffset(today,rangeIn==='week'?-6:rangeIn==='month'?-29:0);
+  const end=typeof rangeIn==='object'?rangeIn.to:today;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(begin) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || begin>end || end>today) throw new Error('Invalid report range.');
+  const days=Math.round((Date.parse(end)-Date.parse(begin))/864e5)+1;
+  if (days>93)throw new Error('Maximum report range is 93 days.');
+  // Each dated report is independently aggregated by backend; never derive historical
+  // plant production by proportional allocation of today's machine readings.
+  const dates=Array.from({length:days},(_,i)=>dateOffset(begin,i));
+  const rows=[];
+  for(let i=0;i<dates.length;i+=4){
+    rows.push(...await Promise.all(dates.slice(i,i+4).map(oneDate)));
+  }
+  const totals={
+    tonnes:sumKnown(rows.map(r=>r.tonnes)),
+    run:sumKnown(rows.map(r=>r.run)),
+    down:sumKnown(rows.map(r=>r.down)),
+  };
+  const enriched=rows.map(r=>({...r,tonnes:r.tonnes??0,run:r.run??0,down:r.down??0,
+    key:days===1?r.full:days<=7?new Date(r.full+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'short',timeZone:'UTC'}):r.full.slice(5)}));
+  return {rows:enriched,totals,unit:days===1?'day':'day',reasons:[]};
+}
+export const fetchUsers = async () => (await request('/api/admin/users')).users || [];
+export const fetchActivity = async () => (await request('/api/admin/activity')).events || [];
+export const createPlantRemote = async data => request('/api/admin/plants',{method:'POST',body:JSON.stringify(data)});
+export const createMachineRemote = async (pid,data) => request('/api/admin/plants/'+encodeURIComponent(pid)+'/machines',{method:'POST',body:JSON.stringify(data)});
+export const rotateKeyRemote = async (pid,mid) => request('/api/admin/plants/'+encodeURIComponent(pid)+'/machines/'+encodeURIComponent(mid)+'/rotate-key',{method:'POST'});
+export const createUserRemote = async data => request('/api/admin/users',{method:'POST',body:JSON.stringify(data)});
+export const setUserActiveRemote = async (username,active) => request('/api/admin/users/'+encodeURIComponent(username),{method:'PATCH',body:JSON.stringify({active})});
+export const deleteUserRemote = async username => request('/api/admin/users/'+encodeURIComponent(username),{method:'DELETE'});
+export const updateProfileRemote = async data => request('/api/auth/profile',{method:'PUT',body:JSON.stringify(data)});
+export const fetchProfile = async () => request('/api/auth/profile');
 
+// /ws/app is for JSON snapshots only. Camera frames require the scoped camera socket.
+export function connectLive({onSnapshot,onLost}) {
+  let stopped=false, socket=null, backoff=1000,timeout=null,watchdog=null,seq=0;
+  const close = () => { try{socket?.close()}catch{};socket=null; };
+  const schedule = message => {
+    if(stopped)return;
+    seq++;clearTimeout(watchdog);close();onLost(message);
+    clearTimeout(timeout);timeout=setTimeout(connect,backoff);backoff=Math.min(backoff*2,15000);
+  };
   function connect() {
-    if (stopped) return;
-    const id = ++current;
-    socket = new WebSocket(`${API_URL.replace(/^http/, 'ws')}/ws/app`);
-    const arm = () => {
-      clearTimeout(watchdog);
-      watchdog = setTimeout(() => id === current && lost('No data from the server. Reconnecting...'), 8000);
-    };
+    if(stopped||!getToken())return;
+    const id=++seq;
+    try{socket=new WebSocket(configured().replace(/^http/,'ws')+'/ws/app');}
+    catch{schedule('Cannot open live connection.');return;}
+    const arm=()=>{clearTimeout(watchdog);watchdog=setTimeout(()=>id===seq&&schedule('Live readings timed out.'),9000);};
     arm();
-    socket.onopen = () => socket.send(JSON.stringify({ token }));
-    socket.onmessage = (event) => {
-      if (id !== current) return;
-      retry = 0;
-      arm();
-      if (typeof event.data === 'string') onSnapshot(JSON.parse(event.data));
-      else onFrame(URL.createObjectURL(event.data));
+    socket.onopen=()=>{if(id===seq)socket.send(JSON.stringify({token:getToken()}));};
+    socket.onmessage=e=>{
+      if(stopped||id!==seq||typeof e.data!=='string')return;
+      try{
+        const parsed=JSON.parse(e.data);
+        if(parsed.type!=='snapshot'||!Array.isArray(parsed.data?.plants))throw Error('Invalid snapshot');
+        backoff=1000;arm();onSnapshot(parsed);
+      }catch{schedule('Invalid live snapshot. Reconnecting.');}
     };
-    socket.onclose = (event) => {
-      if (id !== current) return;
-      if (event.code === 4401) { current += 1; clearTimeout(watchdog); onExpired(); return; }
-      lost('Cannot reach the server. Reconnecting...');
+    socket.onclose=e=>{
+      if(stopped||id!==seq)return;
+      if(e.code===4401){seq++;clearTimeout(watchdog);clearToken();onExpired();return;}
+      schedule('Live connection lost. Reconnecting.');
     };
+    socket.onerror=()=>{ /* onclose handles retry */ };
   }
   connect();
-  return () => { stopped = true; current += 1; clearTimeout(timer); clearTimeout(watchdog); try { socket?.close(); } catch { /* closed */ } };
+  return ()=>{stopped=true;seq++;clearTimeout(timeout);clearTimeout(watchdog);close();};
+}
+export function connectCamera(pid,mid,{onFrame,onLost}) {
+  let stopped=false,ws=null,timer=null,expiry=null,seq=0,lastUrl=null;
+  const cleanup=()=>{clearTimeout(expiry);if(lastUrl){URL.revokeObjectURL(lastUrl);lastUrl=null;}onLost();};
+  function run(){
+    if(stopped||!getToken()||!pid||!mid)return;
+    const id=++seq;
+    ws=new WebSocket(configured().replace(/^http/,'ws')+'/ws/camera/'+encodeURIComponent(pid)+'/'+encodeURIComponent(mid));
+    ws.binaryType='blob';
+    ws.onopen=()=>ws.send(JSON.stringify({token:getToken()}));
+    ws.onmessage=e=>{
+      if(stopped||id!==seq)return;
+      if(typeof e.data==='string'){try{if(JSON.parse(e.data).online===false)cleanup();}catch{cleanup();}return;}
+      if(lastUrl)URL.revokeObjectURL(lastUrl);
+      lastUrl=URL.createObjectURL(new Blob([e.data],{type:'image/jpeg'}));
+      onFrame(lastUrl);
+      clearTimeout(expiry);expiry=setTimeout(cleanup,6000);
+    };
+    ws.onclose=e=>{if(stopped||id!==seq)return;cleanup();if(e.code===4401){clearToken();onExpired();return;}if(e.code!==4403)timer=setTimeout(run,3000);};
+  }
+  run();
+  return ()=>{stopped=true;seq++;clearTimeout(timer);try{ws?.close()}catch{}cleanup();};
 }
