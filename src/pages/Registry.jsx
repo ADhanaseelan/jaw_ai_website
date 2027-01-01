@@ -13,6 +13,7 @@ export default function Registry() {
   const blank = { code: '', name: '', client: '', district: '', logo: 'Nithil / default', type: '', camera: '', source: 'plc', photo: '' };
   const [f, setF] = useState(blank);
   const [err, setErr] = useState('');
+  const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
   const open = (d) => {
     setErr('');
@@ -32,14 +33,14 @@ export default function Registry() {
       if (plants.some((p) => p.id !== dlg.plant?.id && same(p.code || ''))) return setErr('This plant ID is already used.');
       const v = { code, name, client: f.client.trim(), city: f.district.trim(), logo: f.logo, photo: f.photo };
       if (dlg.edit) return setErr('Editing plants is not available through this API.');
-      try{setBusy(true);await addPlant({...v,district:v.city});setDlg(null);}catch(e){setErr(e.message)}finally{setBusy(false)}
+      try{setBusy(true);await addPlant({...v,district:v.city});setDlg(null);setNotice('Plant registration submitted for admin approval.');}catch(e){setErr(e.message)}finally{setBusy(false)}
       return;
     } else {
       if (plants.some((p) => p.machines.some((m) => m.id !== dlg.machine?.id && same(m.code || '')))) return setErr('This machine ID is already used.');
       const v = { code, name, role: f.type.trim(), camera: f.camera.trim(), protocol: f.source, photo: f.photo };
       if (dlg.edit) return setErr('Editing machines is not available through this API.');
-      try{setBusy(true);const result=await addMachine(dlg.plantId,{code,name,type:v.role,camera:v.camera,source:v.protocol});
-        setDlg({type:'key',machine:{name},key:result.ingest_key});
+      try{setBusy(true);await addMachine(dlg.plantId,{code,name,type:v.role,camera:v.camera,source:v.protocol});
+        setDlg(null);setNotice('Machine registration submitted for admin approval. Ingest key is issued only when approved.');
       }catch(e){setErr(e.message)}finally{setBusy(false)}
       return;
     }
@@ -48,7 +49,8 @@ export default function Registry() {
     <>
       <PageHead eyebrow="Administration" title="Plant management" actions={<><Btn variant="primary" icon={Plus} onClick={() => open({ type: 'plant' })}>Add plant</Btn>
         <Btn icon={Plus} onClick={() => plants[0] && open({ type: 'machine', plantId: plants[0].id })} disabled={!plants.length}>Add machine</Btn></>} />
-      <p className="rounded-xl bg-soft px-4 py-3 text-sm text-mute">Plant and machine registrations are saved to the AWS backend. Editing and deleting existing records are not supported by the current API.</p>
+      <p className="rounded-xl bg-soft px-4 py-3 text-sm text-mute">Plant and machine registrations require approval before becoming active. Editing and deleting existing records are not supported by the current API.</p>
+      {notice && <p role="status" className="rounded-xl border border-line bg-soft px-4 py-3 text-sm">{notice}</p>}
       <Card>
         <SectionTitle title="Register plants & machines" right={<Tile icon={Factory} size="sm" />} />
         <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
@@ -106,7 +108,7 @@ export default function Registry() {
           <div className="flex justify-end gap-2.5 pt-2"><Btn onClick={() => setDlg(null)}>Cancel</Btn><Btn variant="primary" disabled={busy} type="submit">{dlg?.edit ? 'Save changes' : dlg?.type === 'plant' ? 'Save plant' : 'Save machine'}</Btn></div>
         </form>
       </Modal>
-      <Modal open={dlg?.type === 'key'} onClose={() => setDlg(null)} title="New machine key">
+      <Modal open={dlg?.type === 'key'} onClose={() => setDlg(null)} title="Approved machine gateway key">
         <p className="text-sm text-mute">New key for <b className="text-ink">{dlg?.machine?.name}</b>. Copy it now, it is not shown again. This is a real machine ingest key; protect it as a secret.</p>
         <code className="mt-3 block break-all rounded-xl bg-bg p-3 text-xs">{dlg?.key}</code>
         <div className="mt-4 flex justify-end gap-2.5"><Btn icon={Copy} onClick={() => navigator.clipboard?.writeText(dlg.key)}>Copy</Btn><Btn variant="primary" onClick={() => setDlg(null)}>Done</Btn></div>
