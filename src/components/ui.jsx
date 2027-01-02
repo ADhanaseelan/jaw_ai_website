@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { fetchStoredImage } from '../lib/live';
 import { AlertCircle, CheckCircle2, Image as ImageIcon, Info, X } from 'lucide-react';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
@@ -217,13 +218,28 @@ export function readImage(file, max = 320) {
 }
 
 /** Round or rounded-square picture, falling back to initials. */
-export function Avatar({ src, name = '?', initials, className = 'h-10 w-10', round = true, icon: Icon }) {
+export function Avatar({ src, name = '?', initials, className = 'h-10 w-10', round = true, icon: Icon,
+  cloudKind, cloudId, imageRevision = 0 }) {
   const [failedSrc, setFailedSrc] = useState('');
-  const visibleImage = Boolean(src && src !== failedSrc);
+  const [cloudSrc, setCloudSrc] = useState('');
+  useEffect(() => {
+    if (!cloudKind || !cloudId) return undefined;
+    let alive = true;
+    let blobUrl = '';
+    setCloudSrc('');
+    void fetchStoredImage(cloudKind, cloudId).then(url => {
+      if (!alive) { if (url) URL.revokeObjectURL(url); return; }
+      blobUrl = url;
+      setCloudSrc(url);
+    }).catch(() => { if (alive) setCloudSrc(''); });
+    return () => { alive = false; if (blobUrl) URL.revokeObjectURL(blobUrl); };
+  }, [cloudKind, cloudId, imageRevision]);
+  const selectedSrc = cloudSrc || src;
+  const visibleImage = Boolean(selectedSrc && selectedSrc !== failedSrc);
   return (
     <span className={cx('inline-flex shrink-0 items-center justify-center overflow-hidden bg-brand font-bold text-on-brand', round ? 'rounded-full' : 'rounded-2xl', className)}>
       {visibleImage
-        ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailedSrc(src)} className="h-full w-full object-cover" />
+        ? <img src={selectedSrc} alt="" loading="lazy" decoding="async" onError={() => setFailedSrc(selectedSrc)} className="h-full w-full object-cover" />
         : Icon ? <Icon size={20} aria-hidden /> : (initials ?? (name[0] || '?').toUpperCase())}
     </span>
   );
