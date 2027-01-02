@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Check, Copy, HardDrive, Info, KeyRound, Pencil, Plus, Factory, Trash2, X, AlertCircle } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Copy, HardDrive, KeyRound, Pencil, Plus, Factory, Trash2 } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { useTitle } from '../lib/hooks';
-import { Avatar, Btn, Card, ConfirmDialog, Empty, PhotoField, Field, Modal, PageHead, SearchInput, SectionTitle, SelectField, StatusChip, Tile } from '../components/ui';
+import { Avatar, Btn, Card, ConfirmDialog, Empty, PhotoField, Field, Modal, PageHead, SearchInput, SectionTitle, SelectField, StatusChip, Tile, toast } from '../components/ui';
 
 export default function Registry() {
   useTitle('Plants & machines');
@@ -13,12 +13,6 @@ export default function Registry() {
   const blank = { code: '', name: '', client: '', district: '', logo: 'Nithil / default', type: '', camera: '', source: 'plc', photo: '' };
   const [f, setF] = useState(blank);
   const [err, setErr] = useState('');
-  const [notice,setNotice]=useState('New registrations require approval. Plant and machine editing is enabled; machine deletion needs confirmation.');
-  useEffect(() => {
-    if (!notice) return undefined;
-    const timer = window.setTimeout(() => setNotice(''), 2000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
   const [copyStatus,setCopyStatus]=useState('idle');
   const copyKey = async () => {
     try {
@@ -47,15 +41,15 @@ export default function Registry() {
     if (dlg.type === 'plant') {
       if (plants.some((p) => p.id !== dlg.plant?.id && same(p.code || ''))) return setErr('This plant ID is already used.');
       const v = { code, name, client: f.client.trim(), city: f.district.trim(), logo: f.logo, photo: f.photo };
-      if (dlg.edit) {try {setBusy(true);await updatePlant(dlg.plant.id,{...v,district:v.city});setDlg(null);setNotice('Plant updated successfully.');}catch(e){setErr(e.message);}finally{setBusy(false);}return;}
-      try{setBusy(true);await addPlant({...v,district:v.city});setDlg(null);setNotice('Plant registration submitted for admin approval.');}catch(e){setErr(e.message)}finally{setBusy(false)}
+      if (dlg.edit) {try {setBusy(true);await updatePlant(dlg.plant.id,{...v,district:v.city});setDlg(null);toast('Plant updated successfully.');}catch(e){setErr(e.message);}finally{setBusy(false);}return;}
+      try{setBusy(true);await addPlant({...v,district:v.city});setDlg(null);toast('Plant registration submitted for admin approval.');}catch(e){setErr(e.message)}finally{setBusy(false)}
       return;
     } else {
       if (plants.some((p) => p.machines.some((m) => m.id !== dlg.machine?.id && same(m.code || '')))) return setErr('This machine ID is already used.');
       const v = { code, name, role: f.type.trim(), camera: f.camera.trim(), protocol: f.source, photo: f.photo };
-      if (dlg.edit) {try {setBusy(true);await updateMachine(dlg.plantId,dlg.machine.id,{...v,type:v.role,source:v.protocol});setDlg(null);setNotice('Machine updated successfully.');}catch(e){setErr(e.message);}finally{setBusy(false);}return;}
+      if (dlg.edit) {try {setBusy(true);await updateMachine(dlg.plantId,dlg.machine.id,{...v,type:v.role,source:v.protocol});setDlg(null);toast('Machine updated successfully.');}catch(e){setErr(e.message);}finally{setBusy(false);}return;}
       try{setBusy(true);await addMachine(dlg.plantId,{code,name,type:v.role,camera:v.camera,source:v.protocol});
-        setDlg(null);setNotice('Machine registration submitted for admin approval. Ingest key is issued only when approved.');
+        setDlg(null);toast('Machine registration submitted for admin approval. Ingest key is issued only when approved.');
       }catch(e){setErr(e.message)}finally{setBusy(false)}
       return;
     }
@@ -64,15 +58,6 @@ export default function Registry() {
     <>
       <PageHead eyebrow="Administration" title="Plant management" actions={<><Btn variant="primary" icon={Plus} onClick={() => open({ type: 'plant' })}>Add plant</Btn>
         <Btn icon={Plus} onClick={() => plants[0] && open({ type: 'machine', plantId: plants[0].id })} disabled={!plants.length}>Add machine</Btn></>} />
-      {notice && (
-        <div className="pointer-events-none fixed right-4 top-[5.25rem] z-[70] w-[calc(100vw-2rem)] max-w-sm sm:right-6" role={notice.startsWith('Could not') ? 'alert' : 'status'} aria-live="polite">
-          <div className={`pointer-events-auto flex items-start gap-3 rounded-2xl border bg-card px-4 py-3 text-sm font-medium text-ink shadow-xl ${notice.startsWith('Could not') ? 'border-bad/30' : notice.startsWith('New registrations') ? 'border-accent/25' : 'border-ok/30'}`}>
-            {notice.startsWith('Could not') ? <AlertCircle size={19} className="mt-0.5 shrink-0 text-bad" aria-hidden /> : notice.startsWith('New registrations') ? <Info size={19} className="mt-0.5 shrink-0 text-accent" aria-hidden /> : <Check size={19} className="mt-0.5 shrink-0 text-ok" aria-hidden />}
-            <span className="min-w-0 flex-1 leading-relaxed">{notice}</span>
-            <button type="button" aria-label="Dismiss notification" onClick={() => setNotice('')} className="rounded-lg p-1 text-mute hover:bg-soft"><X size={16} aria-hidden /></button>
-          </div>
-        </div>
-      )}
       <Card>
         <SectionTitle title="Register plants & machines" right={<Tile icon={Factory} size="sm" />} />
         <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
@@ -142,9 +127,9 @@ export default function Registry() {
           try {
             setBusy(true);
             await removeMachine(del.plant.id,del.machine.id);
-            setNotice('Machine deleted. Gateway access for this machine must be revoked by the backend.');
+            toast('Machine deleted. Gateway access for this machine must be revoked by the backend.');
             setDel(null);
-          }catch(e){setErr(e.message);setNotice('Could not delete machine: '+e.message);setDel(null);}
+          }catch(e){setErr(e.message);toast('Could not delete machine: '+e.message);setDel(null);}
           finally{setBusy(false);}
         }} />
     </>
