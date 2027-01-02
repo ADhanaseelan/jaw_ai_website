@@ -3,22 +3,87 @@
 export const API_URL = (import.meta.env.VITE_API_URL || 'https://13.204.243.60').trim().replace(/\/+$/, '');
 export const isLive = true;
 
-const ACCESS_KEY = 'jaw-live-token';
-const SESSION_KEY = 'jaw-session-token';
+import {WEBSITE_SESSION_KEY,makeWebsiteSession,validWebsiteSession} from './websiteSession.js';
+
+const OLD_ACCESS_KEY = 'jaw-live-token';
+const OLD_SESSION_KEY = 'jaw-session-token';
 let token = null;
+let expiresAt = 0;
+let timer = null;
 let onExpired = () => {};
-const fromStorage = () => {
-  try { return sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(ACCESS_KEY); }
-  catch { return null; }
+const clearStorage = () => {
+  try {
+    localStorage.removeItem(WEBSITE_SESSION_KEY);
+    sessionStorage.removeItem(WEBSITE_SESSION_KEY);
+    localStorage.removeItem(OLD_ACCESS_KEY);
+    sessionStorage.removeItem(OLD_SESSION_KEY);
+    localStorage.removeItem('token');
+  } catch { /* private browsing */ }
 };
-const getToken = () => token || (token = fromStorage());
-export const hasToken = () => Boolean(getToken());
+const revoke = previous => {
+  if (!previous) return;
+  // Best-effort server revocation; local expiry never waits for a network call.
+  try {
+    void fetch(configured()+'/api/auth/logout',{
+      method:'POST',headers:{Authorization:'Bearer '+previous},
+      cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)
+    }).catch(()=>{});
+  } catch { /* offline */ }
+};
 export const clearToken = () => {
   token = null;
-  try { localStorage.removeItem(ACCESS_KEY); sessionStorage.removeItem(SESSION_KEY); localStorage.removeItem('token'); } catch { /* private browsing */ }
+  expiresAt = 0;
+  clearTimeout(timer);
+  timer = null;
+  clearStorage();
 };
+const expireSession = () => {
+  const old=token;
+  clearToken();
+  revoke(old);
+  onExpired();
+};
+const activate = record => {
+  if(!validWebsiteSession(record))throw Error('Website session expired. Sign in again.');
+  token=record.token;
+  expiresAt=record.expiresAt;
+  clearTimeout(timer);
+  timer=setTimeout(expireSession,Math.max(0,expiresAt-Date.now()));
+  timer?.unref?.();
+};
+const fromStorage = () => {
+  let raw=null;
+  try{raw=sessionStorage.getItem(WEBSITE_SESSION_KEY)||localStorage.getItem(WEBSITE_SESSION_KEY);}
+  catch{return null;}
+  if(!raw)return null;
+  let record=null;
+  try{record=JSON.parse(raw);}catch{}
+  if(!validWebsiteSession(record)){
+    clearToken();
+    return null;
+  }
+  activate(record);
+  return token;
+};
+const getToken = () => {
+  if (token && Date.now() >= expiresAt){expireSession();return null;}
+  return token || fromStorage();
+};
+export const hasToken = () => Boolean(getToken());
 export const setExpiredHandler = fn => { onExpired = fn; };
 
+// Website browser restore is validated against the server before showing the app.
+export async function validateWebsiteSession() {
+  if(!getToken())return false;
+  try {
+    await request('/api/auth/session');
+    return hasToken();
+  } catch(error) {
+    if(!hasToken())return false;
+    // A temporary outage does not silently convert a valid session into guest.
+    throw error;
+  }
+}
 const configured = () => {
   if (!/^https:\/\//.test(API_URL) && !/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(API_URL))
     throw new Error('VITE_API_URL must be an HTTPS server address.');
@@ -48,11 +113,12 @@ export async function request(path, options = {}) {
 export async function login(username,password,remember=false) {
   const result = await request('/api/auth/login',{method:'POST',body:JSON.stringify({username,password,remember})});
   if (!result?.token || !result?.role) throw new Error('Unexpected authentication response from backend');
-  token = result.token;
+  const record=makeWebsiteSession(result.token);
+  clearToken();
+  activate(record);
   try {
-    localStorage.removeItem(ACCESS_KEY); sessionStorage.removeItem(SESSION_KEY);
-    (remember ? localStorage : sessionStorage).setItem(remember ? ACCESS_KEY : SESSION_KEY,token);
-  } catch { /* app remains signed in for this tab */ }
+    (remember ? localStorage : sessionStorage).setItem(WEBSITE_SESSION_KEY,JSON.stringify(record));
+  } catch { /* current browser tab stays authenticated for up to ten hours */ }
   return {name:result.user || username,role:result.role,plantId:result.plant_id};
 }
 export async function logoutRemote() {
