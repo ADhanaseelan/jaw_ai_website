@@ -193,7 +193,7 @@ function ProfileDialog({ open, onClose }) {
     setSaving(true);
     try {
       await setProfile({ name: f.name.trim(), photo: f.photo });
-      toast('Profile updated and synced to AWS.');
+      toast('Profile saved. Photo synced to AWS S3; display name saved in this browser.');
       onClose();
     } catch (error) {
       toast(error.message || 'Could not save profile photo.', 'error');
