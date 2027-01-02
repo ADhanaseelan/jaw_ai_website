@@ -91,12 +91,13 @@ const configured = () => {
 };
 export async function request(path, options = {}) {
   const auth = getToken();
+  const { responseType = 'json', ...fetchOptions } = options;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   let res;
   try {
     res = await fetch(configured() + path, {
-      ...options,
+      ...fetchOptions,
       headers: { ...(auth ? { Authorization: 'Bearer ' + auth } : {}), ...(options.body ? {'Content-Type':'application/json'} : {}), ...(options.headers || {}) },
       signal: options.signal || controller.signal, cache: 'no-store',
     });
@@ -108,7 +109,7 @@ export async function request(path, options = {}) {
     const detail = await res.json().then(b => b.detail).catch(() => null);
     throw new Error(typeof detail === 'string' ? detail : 'AWS API returned '+res.status);
   }
-  return res.status === 204 ? {} : res.json();
+  return res.status === 204 ? {} : responseType === 'blob' ? res.blob() : res.json();
 }
 export async function login(username,password,remember=false) {
   const result = await request('/api/auth/login',{method:'POST',body:JSON.stringify({username,password,remember})});
@@ -234,6 +235,32 @@ export async function fetchSeries(rangeIn,todayInput,scope={}) {
     key:days===1?r.full:days<=7?new Date(r.full+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'short',timeZone:'UTC'}):r.full.slice(5)}));
   return {rows:enriched,totals,unit:days===1?'day':'day',reasons:[]};
 }
+
+// Private authenticated S3 images. Never expose image URLs or access tokens in <img>.
+export const imageRoute = (kind, identifier) =>
+  '/api/images/' + encodeURIComponent(kind) + '/' + encodeURIComponent(identifier);
+
+export async function fetchStoredImage(kind, identifier) {
+  try {
+    const blob = await request(imageRoute(kind, identifier), { responseType: 'blob' });
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(blob.type)) return '';
+    return URL.createObjectURL(blob);
+  } catch (error) {
+    if (error.message === 'Image not uploaded' || error.message === 'Image missing from storage') return '';
+    throw error;
+  }
+}
+export async function uploadStoredImage(kind, identifier, imageData) {
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(imageData || '');
+  if (!match) throw Error('Choose a valid JPEG, PNG or WebP image.');
+  const binarySize = Math.floor(match[2].length * 3 / 4);
+  if (binarySize > 150 * 1024) throw Error('Image exceeds 150 KB. Choose a smaller image.');
+  return request(imageRoute(kind, identifier), {
+    method:'PUT', body:JSON.stringify({content_type:match[1],image_base64:match[2]})
+  });
+}
+export const deleteStoredImage = (kind, identifier) =>
+  request(imageRoute(kind, identifier), { method:'DELETE' });
 
 // Server-persisted approvals; frontend never simulates an approved operation.
 // The response includes a one-time ingest key only after machine approval.
