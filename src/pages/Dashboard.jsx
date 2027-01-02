@@ -38,9 +38,14 @@ export default function Dashboard() {
   const alarms = s.activeAlerts.length - warnings;
 
   const rows = data?.rows || [];
-  const peak = rows.reduce((b, r) => (r.tonnes > (b?.tonnes ?? -1) ? r : b), null);
-  const avgRate = data && data.totals.run > 0 ? Math.round(data.totals.tonnes / data.totals.run) : null;
-  const topPlant = [...plants].sort((a, b) => b.machines.reduce((x, m) => x + (m.production || 0), 0) - a.machines.reduce((x, m) => x + (m.production || 0), 0))[0];
+  const peak = rows.filter(r => typeof r.tonnes === 'number' && Number.isFinite(r.tonnes)).reduce((b, r) => (r.tonnes > (b?.tonnes ?? -1) ? r : b), null);
+  const avgRate = data && data.totals.run > 0 && typeof data.totals.tonnes === 'number' ? Math.round(data.totals.tonnes / data.totals.run) : null;
+  const plantProduction = p => {
+    const readings = p.machines.map(m => m.production).filter(v => typeof v === 'number' && Number.isFinite(v));
+    return readings.length ? readings.reduce((sum, v) => sum + v, 0) : null;
+  };
+  const topPlant = [...plants].filter(p => plantProduction(p) != null)
+    .sort((a, b) => plantProduction(b) - plantProduction(a))[0];
 
   if (isLive && !plants.length) {
     const message=link.connected?'No registered plants in this account':link.error||'Connecting to AWS backend...';
@@ -97,9 +102,9 @@ export default function Dashboard() {
           </div>
           <p className="text-xs text-mute">Only measured readings are shown. Production and runtime are scaled separately.</p>
           <div className="mt-auto grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            <Mini label="Peak" value={peak ? peak.key : '--'} unit={peak ? `${peak.tonnes} t` : ''} />
+            <Mini label="Peak" value={peak ? peak.key : '--'} unit={peak ? `${num(peak.tonnes)} t` : ''} />
             <Mini label="Average rate" value={avgRate ?? '--'} unit="TPH" />
-            <Mini label="Top plant" value={topPlant?.name ?? '--'} unit={topPlant ? `${num(topPlant.machines.reduce((a, m) => a + (m.production || 0), 0))} t` : ''} className="col-span-2 sm:col-span-1" />
+            <Mini label="Top plant" value={topPlant?.name ?? '--'} unit={topPlant ? `${num(plantProduction(topPlant))} t` : ''} className="col-span-2 sm:col-span-1" />
           </div>
         </Card>
       </div>
