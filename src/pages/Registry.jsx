@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Check, Copy, HardDrive, KeyRound, Pencil, Plus, Factory, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, Copy, HardDrive, Info, KeyRound, Pencil, Plus, Factory, Trash2, X, AlertCircle } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { useTitle } from '../lib/hooks';
 import { Avatar, Btn, Card, ConfirmDialog, Empty, PhotoField, Field, Modal, PageHead, SearchInput, SectionTitle, SelectField, StatusChip, Tile } from '../components/ui';
@@ -13,7 +13,12 @@ export default function Registry() {
   const blank = { code: '', name: '', client: '', district: '', logo: 'Nithil / default', type: '', camera: '', source: 'plc', photo: '' };
   const [f, setF] = useState(blank);
   const [err, setErr] = useState('');
-  const [notice,setNotice]=useState('');
+  const [notice,setNotice]=useState('New registrations require approval. Plant and machine editing is enabled; machine deletion needs confirmation.');
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(''), 2000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const [copyStatus,setCopyStatus]=useState('idle');
   const copyKey = async () => {
     try {
@@ -59,8 +64,15 @@ export default function Registry() {
     <>
       <PageHead eyebrow="Administration" title="Plant management" actions={<><Btn variant="primary" icon={Plus} onClick={() => open({ type: 'plant' })}>Add plant</Btn>
         <Btn icon={Plus} onClick={() => plants[0] && open({ type: 'machine', plantId: plants[0].id })} disabled={!plants.length}>Add machine</Btn></>} />
-      <p className="rounded-2xl border border-accent/20 bg-soft/55 px-4 py-3 text-sm leading-relaxed text-ink"><span className="font-semibold">Registration approvals enabled.</span> New plants and machines require approval. Existing records can be edited; machine deletion requires confirmation. Plant deletion is disabled to protect linked data.</p>
-      {notice && <p role="status" className="rounded-xl border border-line bg-soft px-4 py-3 text-sm">{notice}</p>}
+      {notice && (
+        <div className="pointer-events-none fixed right-4 top-[5.25rem] z-[70] w-[calc(100vw-2rem)] max-w-sm sm:right-6" role={notice.startsWith('Could not') ? 'alert' : 'status'} aria-live="polite">
+          <div className={`pointer-events-auto flex items-start gap-3 rounded-2xl border bg-card px-4 py-3 text-sm font-medium text-ink shadow-xl ${notice.startsWith('Could not') ? 'border-bad/30' : notice.startsWith('New registrations') ? 'border-accent/25' : 'border-ok/30'}`}>
+            {notice.startsWith('Could not') ? <AlertCircle size={19} className="mt-0.5 shrink-0 text-bad" aria-hidden /> : notice.startsWith('New registrations') ? <Info size={19} className="mt-0.5 shrink-0 text-accent" aria-hidden /> : <Check size={19} className="mt-0.5 shrink-0 text-ok" aria-hidden />}
+            <span className="min-w-0 flex-1 leading-relaxed">{notice}</span>
+            <button type="button" aria-label="Dismiss notification" onClick={() => setNotice('')} className="rounded-lg p-1 text-mute hover:bg-soft"><X size={16} aria-hidden /></button>
+          </div>
+        </div>
+      )}
       <Card>
         <SectionTitle title="Register plants & machines" right={<Tile icon={Factory} size="sm" />} />
         <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
