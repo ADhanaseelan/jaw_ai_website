@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { Bell, BarChart3, CalendarDays, Check, Copy, ChevronDown, ClipboardCheck, Factory, LayoutDashboard, LogOut, Menu, Moon, SlidersHorizontal, Sun, User, UserPen, Users, Wifi, WifiOff, X } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { longDate } from '../lib/format';
-import { Avatar, Btn, cx, Field, Logo, Modal, PhotoField, StatusChip } from './ui';
+import { Avatar, Btn, cx, Field, Logo, Modal, PhotoField, StatusChip, toast } from './ui';
 
 const groups = [
   { title: 'Monitoring', items: [
@@ -83,8 +83,6 @@ function ApprovalsDialog({ open, onClose }) {
   const [status, setStatus] = useState('pending');
   const [notes, setNotes] = useState({});
   const [busy, setBusy] = useState('');
-  const [message, setMessage] = useState('');
-  const [messageKind, setMessageKind] = useState('success');
   const [oneTimeKey, setOneTimeKey] = useState(null);
   const [copyState, setCopyState] = useState('idle');
   useEffect(() => {
@@ -103,22 +101,21 @@ function ApprovalsDialog({ open, onClose }) {
     }
   };
   useEffect(() => {
-    if (open) { setStatus('pending'); setMessage(''); setOneTimeKey(null); setCopyState('idle'); void refreshApprovals(); }
+    if (open) { setStatus('pending'); setOneTimeKey(null); setCopyState('idle'); void refreshApprovals(); }
   }, [open, refreshApprovals]);
   const pending = approvals.filter((x) => x.status === 'pending');
   const shown = approvals.filter((x) => status === 'all' || x.status === status);
   const label = { plant: 'New plant', machine: 'New machine', user: 'New user' };
   const submitReview = async (item, decision) => {
     const note = (notes[item.id] || '').trim();
-    if (note.length < 3) { setMessageKind('error'); setMessage('Write an audit note (at least 3 characters) before reviewing.'); return; }
-    setBusy(item.id); setMessage('');
+    if (note.length < 3) { toast('Write an audit note (at least 3 characters).', 'error'); return; }
+    setBusy(item.id); 
     try {
       const result = await reviewChange(item.id, decision, note);
       setNotes((old) => ({ ...old, [item.id]: '' }));
-      setMessageKind('success');
-      setMessage(decision === 'approve' ? 'Request approved and saved to the server.' : 'Request rejected and recorded in the audit log.');
+      toast(decision === 'approve' ? 'Request approved and saved.' : 'Request rejected and recorded.');
       if (result?.ingest_key) setOneTimeKey({ key: result.ingest_key, plant: result.plant_id, machine: result.machine_id });
-    } catch (error) { setMessageKind('error'); setMessage(error.message || 'Review failed. No change was saved.'); }
+    } catch (error) { toast(error.message || 'Review failed. No change was saved.', 'error'); }
     finally { setBusy(''); }
   };
   return (
@@ -136,7 +133,6 @@ function ApprovalsDialog({ open, onClose }) {
           ))}
         </div>
         {approvalError && <p role="alert" className="rounded-xl bg-bad-bg px-3 py-2 text-sm text-bad">{approvalError}</p>}
-        {message && <p role={messageKind === 'error' ? 'alert' : 'status'} className={cx('flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium',messageKind === 'error' ? 'border-bad/20 bg-bad-bg text-bad' : 'border-ok/20 bg-ok-bg text-ok')}>{messageKind === 'success' && <Check size={16} aria-hidden />}{message}</p>}
         {oneTimeKey && (
           <div className="rounded-2xl border border-accent/35 bg-soft/60 p-4 shadow-sm">
             <p className="flex items-center gap-2 text-sm font-semibold text-ink"><Check size={17} className="text-ok" aria-hidden />Machine approved — copy the one-time gateway key now</p>
