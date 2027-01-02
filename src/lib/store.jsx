@@ -5,7 +5,8 @@ import {
   hasToken,isLive,login as apiLogin,logoutRemote,mapSnapshot,request,validateWebsiteSession,
   rotateKeyRemote,setExpiredHandler,setUserActiveRemote,updateProfileRemote,
   updatePlantRemote,updateMachineRemote,deleteMachineRemote,
-  fetchApprovals,submitApproval as submitApprovalRemote,reviewApproval as reviewApprovalRemote
+  fetchApprovals,submitApproval as submitApprovalRemote,reviewApproval as reviewApprovalRemote,
+  fetchStoredImage,uploadStoredImage,deleteStoredImage
 } from './live';
 
 const Ctx=createContext(null);
@@ -13,17 +14,6 @@ export const useApp=()=>useContext(Ctx);
 const read=(k,fallback)=>{try{return JSON.parse(localStorage.getItem(k))??fallback;}catch{return fallback;}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
 const EMPTY_LINK={connected:false,error:'Waiting for AWS live data',today:null,simulated:false,online:null,generatedAt:null};
-// Profile pictures are local to this browser until a cloud image-upload endpoint is available.
-const profilePhotoKey = username => 'jaw-ai-profile-photo:' + username;
-const loadProfilePhoto = username => {
-  try { return localStorage.getItem(profilePhotoKey(username)) || ''; } catch { return ''; }
-};
-const saveProfilePhoto = (username, photo) => {
-  try {
-    if (photo) localStorage.setItem(profilePhotoKey(username), photo);
-    else localStorage.removeItem(profilePhotoKey(username));
-  } catch { throw Error('Could not save this photo in browser storage. Try a smaller image.'); }
-};
 const safeUser = u => ({
   id:u.username,name:u.username,username:u.username,
   role:u.role==='admin'?'Administrator':'Employee',
@@ -42,6 +32,7 @@ export function AppProvider({children}){
   const [users,setUsers]=useState([]);
   const [settings,setSettings]=useState({});
   const [profile,setProfileState]=useState({name:'',photo:''});
+  const [imageRevision,setImageRevision]=useState(0);
   const [activity,setActivity]=useState([]);
   const [exportsList,setExports]=useState([]);
   const [approvals,setApprovals]=useState([]);
@@ -171,7 +162,12 @@ export function AppProvider({children}){
   useEffect(()=>{
     if(!session)return;
     let dead=false;
-    void fetchProfile().then(p=>{if(!dead)setProfileState({name:p.display_name||'',email:p.email||'',phone:p.phone||'',photo:loadProfilePhoto(session.name)});}).catch(()=>{});
+    void Promise.allSettled([fetchProfile(), fetchStoredImage('profile', 'me')]).then(([details, image]) => {
+      if (dead) { if (image.status === 'fulfilled' && image.value) URL.revokeObjectURL(image.value); return; }
+      const p = details.status === 'fulfilled' ? details.value : {};
+      setProfileState({name:p.display_name||'',email:p.email||'',phone:p.phone||'',
+        photo:image.status === 'fulfilled' ? image.value : ''});
+    });
     return()=>{dead=true;};
   },[session?.name]);
   useEffect(()=>{
@@ -183,9 +179,17 @@ export function AppProvider({children}){
   const setProfile=useCallback(async p=>{
     if (!session?.name) throw Error('Sign in to update your profile.');
     await updateProfileRemote({display_name:p.name||'',email:p.email||'',phone:p.phone||''});
-    saveProfilePhoto(session.name, p.photo || '');
-    setProfileState({...p,photo:p.photo||''});
-  },[session?.name]);
+    const oldPhoto = profile.photo || '';
+    let nextPhoto = p.photo || '';
+    if (nextPhoto.startsWith('data:image/')) {
+      await uploadStoredImage('profile','me',nextPhoto);
+      setImageRevision(x=>x+1);
+    } else if (!nextPhoto && oldPhoto) {
+      await deleteStoredImage('profile','me');
+      setImageRevision(x=>x+1);
+    }
+    setProfileState({...p,photo:nextPhoto});
+  },[session?.name,profile.photo]);
   const displayName=profile.name?.trim()||session?.name||'User';
   const isAdmin=session?.role==='admin';
   const refreshRegistry=useCallback(async()=>{
@@ -236,6 +240,14 @@ export function AppProvider({children}){
     await deleteMachineRemote(pid,mid);
     await refreshRegistry();
   },[refreshRegistry]);
+  const uploadEntityImage=useCallback(async(kind, identifier, data)=>{
+    await uploadStoredImage(kind,identifier,data);
+    setImageRevision(x=>x+1);
+  },[]);
+  const deleteEntityImage=useCallback(async(kind, identifier)=>{
+    await deleteStoredImage(kind,identifier);
+    setImageRevision(x=>x+1);
+  },[]);
   const requestExport=notSupported;
   const decideExport=notSupported;
   const getSeries=useCallback((range,scope)=>fetchSeries(range,link.today,scope),[link.today]);
@@ -244,10 +256,12 @@ export function AppProvider({children}){
     isLive,theme,setTheme,session,restoring,login,logout:signOut,plants:shownPlants,alerts,reasons,users,settings,link,frame,now,isAdmin,
     addPlant,addMachine,rotateKey,addUser,toggleUser,removeUser,removePlant,removeMachine,saveSettings,getSeries,activity,
     exportsList,requestExport,decideExport,profile,setProfile,displayName,updatePlant,updateMachine,
-    cameraScope,setCameraScope,snapshotId,approvals,approvalError,refreshApprovals,reviewChange
+    cameraScope,setCameraScope,snapshotId,approvals,approvalError,refreshApprovals,reviewChange,
+    imageRevision,uploadEntityImage,deleteEntityImage
   }),[theme,session,restoring,shownPlants,alerts,reasons,users,settings,link,frame,now,isAdmin,addPlant,addMachine,rotateKey,
     addUser,toggleUser,removeUser,getSeries,activity,exportsList,profile,displayName,cameraScope,snapshotId,setTheme,setProfile,signOut,
-    approvals,approvalError,refreshApprovals,reviewChange,updatePlant,updateMachine,removeMachine]);
+    approvals,approvalError,refreshApprovals,reviewChange,updatePlant,updateMachine,removeMachine,
+    imageRevision,uploadEntityImage,deleteEntityImage]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 const sumKnown = numbers=>{
