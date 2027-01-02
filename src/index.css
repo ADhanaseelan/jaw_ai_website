@@ -4,17 +4,17 @@
 
 /* Theme tokens as "R G B" so Tailwind can add opacity. Light = yellow + white, Dark = black + yellow. */
 :root {
-  --bg: 244 246 250; --card: 255 255 255; --side: 255 255 255; --line: 229 233 241;
-  --ink: 23 20 10; --mute: 106 98 80; --soft: 255 244 204; --track: 235 238 245;
-  --brand: 255 219 92; --on-brand: 23 20 10; --accent: 138 101 0;
+  --bg: 248 249 251; --card: 255 255 255; --side: 252 252 251; --line: 226 230 235;
+  --ink: 31 35 40; --mute: 100 108 118; --soft: 255 248 229; --track: 239 241 245;
+  --brand: 250 205 75; --on-brand: 39 35 23; --accent: 134 94 11;
   --ok: 23 128 61; --ok-bg: 221 245 228; --bad: 180 35 24; --bad-bg: 253 228 225;
   --warn: 122 82 0; --warn-bg: 255 233 168; --off: 91 91 91; --off-bg: 236 236 236;
   color-scheme: light;
 }
 .dark {
-  --bg: 10 10 10; --card: 21 21 21; --side: 15 15 15; --line: 43 43 43;
-  --ink: 246 241 223; --mute: 171 163 140; --soft: 42 34 7; --track: 43 43 43;
-  --brand: 255 219 92; --on-brand: 23 20 10; --accent: 255 219 92;
+  --bg: 16 18 21; --card: 26 29 33; --side: 20 23 26; --line: 52 55 61;
+  --ink: 239 241 245; --mute: 171 177 186; --soft: 52 44 27; --track: 50 53 58;
+  --brand: 250 205 75; --on-brand: 39 35 23; --accent: 250 205 75;
   --ok: 91 224 138; --ok-bg: 16 48 29; --bad: 255 138 128; --bad-bg: 58 23 20;
   --warn: 255 219 92; --warn-bg: 42 34 7; --off: 181 181 181; --off-bg: 38 38 38;
   color-scheme: dark;
