@@ -176,8 +176,8 @@ export const Row = ({ label, children }) => (
 
 export const Logo = ({ className = 'h-10' }) => (
   <>
-    <img src="./logo.png" alt="Nithil Innovations" className={cx('w-auto dark:hidden', className)} />
-    <img src="./logo-dark.png" alt="Nithil Innovations" className={cx('hidden w-auto dark:block', className)} />
+    <img src={`${import.meta.env.BASE_URL}logo.png`} alt="Nithil Innovations" className={cx('w-auto dark:hidden', className)} />
+    <img src={`${import.meta.env.BASE_URL}logo-dark.png`} alt="Nithil Innovations" className={cx('hidden w-auto dark:block', className)} />
   </>
 );
 
@@ -198,13 +198,17 @@ export function ConfirmDialog({ open, title = 'Delete', message, confirmLabel = 
 /** Reads a picture the person chose and shrinks it, so it can be kept in the browser. */
 export function readImage(file, max = 320) {
   return new Promise((resolve, reject) => {
-    if (!file || !file.type.startsWith('image/')) return reject(new Error('Choose a picture file.'));
+    if (!file || !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) return reject(new Error('Choose a JPG, PNG, WebP or GIF image.'));
+    if (file.size > 8 * 1024 * 1024) return reject(new Error('Image must be smaller than 8 MB.'));
+    if (file.type === 'image/gif') return reject(new Error('Animated GIFs are not supported for profile photos.'));
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
       const k = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const ctx = c.getContext('2d');
+      if (!ctx) { URL.revokeObjectURL(url); reject(new Error('Image preview is unavailable.')); return; }
+      ctx.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.82));
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That picture could not be read.')); };
@@ -214,9 +218,13 @@ export function readImage(file, max = 320) {
 
 /** Round or rounded-square picture, falling back to initials. */
 export function Avatar({ src, name = '?', initials, className = 'h-10 w-10', round = true, icon: Icon }) {
+  const [failedSrc, setFailedSrc] = useState('');
+  const visibleImage = Boolean(src && src !== failedSrc);
   return (
     <span className={cx('inline-flex shrink-0 items-center justify-center overflow-hidden bg-brand font-bold text-on-brand', round ? 'rounded-full' : 'rounded-2xl', className)}>
-      {src ? <img src={src} alt="" className="h-full w-full object-cover" /> : Icon ? <Icon size={20} aria-hidden /> : (initials ?? (name[0] || '?').toUpperCase())}
+      {visibleImage
+        ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailedSrc(src)} className="h-full w-full object-cover" />
+        : Icon ? <Icon size={20} aria-hidden /> : (initials ?? (name[0] || '?').toUpperCase())}
     </span>
   );
 }
@@ -238,7 +246,7 @@ export function PhotoField({ label = 'Photo', value, onChange, round = false }) 
         <div className="flex flex-wrap gap-2">
           <label htmlFor={id} className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-2xl border border-line bg-card px-4 text-sm font-semibold hover:bg-soft focus-within:outline focus-within:outline-2 focus-within:outline-accent">
             <ImageIcon size={16} aria-hidden />{value ? 'Change photo' : 'Choose photo'}
-            <input id={id} type="file" accept="image/*" className="sr-only" onChange={pick} />
+            <input id={id} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={pick} />
           </label>
           {value && <button type="button" onClick={() => onChange('')} className="inline-flex min-h-[40px] items-center rounded-2xl px-3 text-sm font-semibold text-bad hover:bg-bad-bg">Remove</button>}
         </div>
