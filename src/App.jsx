@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
+import { ToastViewport } from './components/ui';
 import { useApp } from './lib/store';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
@@ -21,6 +22,8 @@ export default function App() {
   const { restoring } = useApp();
   if(restoring)return <div className="flex min-h-screen items-center justify-center bg-bg text-sm text-mute" role="status">Verifying your website session…</div>;
   return (
+    <>
+    <ToastViewport />
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route element={<Layout />}>
@@ -36,5 +39,6 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
+    </>
   );
 }
