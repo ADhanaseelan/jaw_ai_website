@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus, Trash2, Users as UsersIcon } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { useTitle } from '../lib/hooks';
-import { Btn, Card, ConfirmDialog, Empty, Field, Mini, Modal, PageHead, SearchInput, SectionTitle, Select, SelectField, StatusChip } from '../components/ui';
+import { Btn, Card, ConfirmDialog, Empty, Field, Mini, Modal, PageHead, SearchInput, SectionTitle, Select, SelectField, StatusChip, toast } from '../components/ui';
 
 export default function Users() {
   useTitle('Users');
@@ -13,22 +13,20 @@ export default function Users() {
   const [status, setStatus] = useState('All statuses');
   const [open, setOpen] = useState(false);
   const [error,setError]=useState('');
-  const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
   const [f, setF] = useState({ name: '', role: 'Employee', plant: plants[0]?.id || '', password: '' });
   const list = users.filter((u) => u.name.toLowerCase().includes(q.toLowerCase()) && (role === 'All roles' || u.role === role) && (status === 'All statuses' || (status === 'Active') === u.active));
   const save=async(e)=>{e.preventDefault();if(!f.name.trim()||!f.password)return setError('Enter username and password.');setBusy(true);setError('');try{
     await addUser({...f,name:f.name.trim(),plantId:f.role==='Administrator'?null:f.plant});
     setOpen(false);setF({name:'',role:'Employee',plant:plants[0]?.id||'',password:''});
-    setNotice('Account request submitted. The user is not active until an administrator approves it.');
+    toast('Account request submitted. Awaiting administrator approval.');
   }catch(e){setError(e.message)}finally{setBusy(false)}};
-  const changeActive=async id=>{try{setError('');await toggleUser(id)}catch(e){setError(e.message)}};
-  const deleteSelected=async()=>{try{setError('');await removeUser(del.id);setDel(null)}catch(e){setError(e.message)}};
+  const changeActive=async id=>{try{setError('');await toggleUser(id);toast('Account status updated.')}catch(e){toast(e.message,'error')}};
+  const deleteSelected=async()=>{try{setError('');await removeUser(del.id);setDel(null);toast('Account deleted.')}catch(e){toast(e.message,'error')}};
   return (
     <>
       <PageHead eyebrow="Administration" title="User management" />
       {error&&<p role="alert" className="rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{error}</p>}
-      {notice&&<p role="status" className="rounded-xl border border-line bg-soft px-4 py-3 text-sm">{notice}</p>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Mini label="Accounts" value={users.length} /><Mini label="Administrators" value={users.filter((u) => u.role === 'Administrator').length} />
         <Mini label="Employees" value={users.filter((u) => u.role === 'Employee').length} /><Mini label="Active now" value={users.filter((u) => u.active).length} />
