@@ -10,8 +10,11 @@ export function plantState(p) {
 
 export function plantTotals(p) {
   const running = p.machines.filter((m) => m.status === 'Running').length;
-  const production = p.machines.reduce((a, m) => a + (m.production || 0), 0);
-  return { running, total: p.machines.length, production, percent: pct(production, p.target), alerts: p.machines.reduce((a, m) => a + (m.alerts || 0), 0) };
+  const measured = p.machines.map(m => m.production).filter(v => typeof v === 'number' && Number.isFinite(v));
+  const production = measured.length ? measured.reduce((a, v) => a + v, 0) : null;
+  const hasTarget = typeof p.target === 'number' && Number.isFinite(p.target) && p.target > 0;
+  const percent = hasTarget && production != null ? pct(production, p.target) : null;
+  return { running, total: p.machines.length, production, percent, alerts: p.machines.reduce((a, m) => a + (m.alerts || 0), 0) };
 }
 
 export const plantNote = (p) => {
