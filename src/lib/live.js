@@ -248,6 +248,9 @@ export const fetchUsers = async () => (await request('/api/admin/users')).users 
 export const fetchActivity = async () => (await request('/api/admin/activity')).events || [];
 export const createPlantRemote = async data => request('/api/admin/plants',{method:'POST',body:JSON.stringify(data)});
 export const createMachineRemote = async (pid,data) => request('/api/admin/plants/'+encodeURIComponent(pid)+'/machines',{method:'POST',body:JSON.stringify(data)});
+export const updatePlantRemote = async (pid,data) => request('/api/admin/plants/'+encodeURIComponent(pid),{method:'PATCH',body:JSON.stringify(data)});
+export const updateMachineRemote = async (pid,mid,data) => request('/api/admin/plants/'+encodeURIComponent(pid)+'/machines/'+encodeURIComponent(mid),{method:'PATCH',body:JSON.stringify(data)});
+export const deleteMachineRemote = async (pid,mid) => request('/api/admin/plants/'+encodeURIComponent(pid)+'/machines/'+encodeURIComponent(mid),{method:'DELETE'});
 export const rotateKeyRemote = async (pid,mid) => request('/api/admin/plants/'+encodeURIComponent(pid)+'/machines/'+encodeURIComponent(mid)+'/rotate-key',{method:'POST'});
 export const createUserRemote = async data => request('/api/admin/users',{method:'POST',body:JSON.stringify(data)});
 export const setUserActiveRemote = async (username,active) => request('/api/admin/users/'+encodeURIComponent(username),{method:'PATCH',body:JSON.stringify({active})});
