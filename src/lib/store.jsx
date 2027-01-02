@@ -178,18 +178,35 @@ export function AppProvider({children}){
   },[session?.name,cameraScope?.plantId,cameraScope?.machineId]);
   const setProfile=useCallback(async p=>{
     if (!session?.name) throw Error('Sign in to update your profile.');
-    await updateProfileRemote({display_name:p.name||'',email:p.email||'',phone:p.phone||''});
     const oldPhoto = profile.photo || '';
-    let nextPhoto = p.photo || '';
+    const nextPhoto = p.photo || '';
+    const changedDetails = (p.name || '') !== (profile.name || '') ||
+      (p.email || '') !== (profile.email || '') || (p.phone || '') !== (profile.phone || '');
+    // Avoid failing an image-only upload on an unrelated profile metadata request.
+    if (changedDetails) {
+      try {
+        await updateProfileRemote({display_name:p.name||'',email:p.email||'',phone:p.phone||''});
+      } catch (error) {
+        throw Error('Profile details could not be saved: ' + error.message);
+      }
+    }
     if (nextPhoto.startsWith('data:image/')) {
-      await uploadStoredImage('profile','me',nextPhoto);
-      setImageRevision(x=>x+1);
+      try {
+        await uploadStoredImage('profile','me',nextPhoto);
+        setImageRevision(x=>x+1);
+      } catch (error) {
+        throw Error('Photo upload failed: ' + error.message);
+      }
     } else if (!nextPhoto && oldPhoto) {
-      await deleteStoredImage('profile','me');
-      setImageRevision(x=>x+1);
+      try {
+        await deleteStoredImage('profile','me');
+        setImageRevision(x=>x+1);
+      } catch (error) {
+        throw Error('Photo removal failed: ' + error.message);
+      }
     }
     setProfileState({...p,photo:nextPhoto});
-  },[session?.name,profile.photo]);
+  },[session?.name,profile]);
   const displayName=profile.name?.trim()||session?.name||'User';
   const isAdmin=session?.role==='admin';
   const refreshRegistry=useCallback(async()=>{
