@@ -12,7 +12,6 @@ export default function Registry() {
   const [dlg, setDlg] = useState(null); // {type:'plant'|'machine'|'key', plantId?, machine?, key?}
   const blank = { code: '', name: '', client: '', district: '', logo: 'Nithil / default', type: '', camera: '', source: 'plc', photo: '' };
   const [f, setF] = useState(blank);
-  const [err, setErr] = useState('');
   const [copyStatus,setCopyStatus]=useState('idle');
   const copyKey = async () => {
     try {
@@ -23,7 +22,7 @@ export default function Registry() {
   };
   const [busy,setBusy]=useState(false);
   const open = (d) => {
-    setErr('');setCopyStatus('idle');
+    setCopyStatus('idle');
     if (d.edit && d.type === 'plant') { const p = d.plant; setF({ ...blank, code: p.code || '', name: p.name, client: p.client || '', district: p.city || '', logo: p.logo || blank.logo, photo: p.photo || '' }); }
     else if (d.edit) { const m = d.machine; setF({ ...blank, code: m.code || '', name: m.name, type: m.role || '', camera: m.camera || '', source: m.protocol || blank.source, photo: m.photo || '' }); }
     else setF(blank);
@@ -34,23 +33,23 @@ export default function Registry() {
   const submit = async (e) => {
     e.preventDefault();
     const code = f.code.trim(); const name = f.name.trim();
-    if (dlg.edit && dlg.type==='plant' && code !== dlg.plant.id) return setErr('Plant ID cannot be changed.');
-    if (dlg.edit && dlg.type==='machine' && code !== dlg.machine.id) return setErr('Machine ID cannot be changed.');
-    if (!code || !name) return setErr(dlg.type === 'plant' ? 'Enter the plant ID and the plant name.' : 'Enter the machine ID and the machine name.');
+    if (dlg.edit && dlg.type==='plant' && code !== dlg.plant.id) return toast('Plant ID cannot be changed.', 'error');
+    if (dlg.edit && dlg.type==='machine' && code !== dlg.machine.id) return toast('Machine ID cannot be changed.', 'error');
+    if (!code || !name) return toast(dlg.type === 'plant' ? 'Enter the plant ID and the plant name.' : 'Enter the machine ID and the machine name.', 'error');
     const same = (x) => x.toLowerCase() === code.toLowerCase();
     if (dlg.type === 'plant') {
-      if (plants.some((p) => p.id !== dlg.plant?.id && same(p.code || ''))) return setErr('This plant ID is already used.');
+      if (plants.some((p) => p.id !== dlg.plant?.id && same(p.code || ''))) return toast('This plant ID is already used.', 'error');
       const v = { code, name, client: f.client.trim(), city: f.district.trim(), logo: f.logo, photo: f.photo };
-      if (dlg.edit) {try {setBusy(true);await updatePlant(dlg.plant.id,{...v,district:v.city});setDlg(null);toast('Plant updated successfully.');}catch(e){setErr(e.message);}finally{setBusy(false);}return;}
-      try{setBusy(true);await addPlant({...v,district:v.city});setDlg(null);toast('Plant registration submitted for admin approval.');}catch(e){setErr(e.message)}finally{setBusy(false)}
+      if (dlg.edit) {try {setBusy(true);await updatePlant(dlg.plant.id,{...v,district:v.city});setDlg(null);toast('Plant updated successfully.');}catch(e){toast(e.message, 'error');}finally{setBusy(false);}return;}
+      try{setBusy(true);await addPlant({...v,district:v.city});setDlg(null);toast('Plant registration submitted for admin approval.');}catch(e){toast(e.message)}finally{setBusy(false)}
       return;
     } else {
-      if (plants.some((p) => p.machines.some((m) => m.id !== dlg.machine?.id && same(m.code || '')))) return setErr('This machine ID is already used.');
+      if (plants.some((p) => p.machines.some((m) => m.id !== dlg.machine?.id && same(m.code || '')))) return toast('This machine ID is already used.', 'error');
       const v = { code, name, role: f.type.trim(), camera: f.camera.trim(), protocol: f.source, photo: f.photo };
-      if (dlg.edit) {try {setBusy(true);await updateMachine(dlg.plantId,dlg.machine.id,{...v,type:v.role,source:v.protocol});setDlg(null);toast('Machine updated successfully.');}catch(e){setErr(e.message);}finally{setBusy(false);}return;}
+      if (dlg.edit) {try {setBusy(true);await updateMachine(dlg.plantId,dlg.machine.id,{...v,type:v.role,source:v.protocol});setDlg(null);toast('Machine updated successfully.');}catch(e){toast(e.message, 'error');}finally{setBusy(false);}return;}
       try{setBusy(true);await addMachine(dlg.plantId,{code,name,type:v.role,camera:v.camera,source:v.protocol});
         setDlg(null);toast('Machine registration submitted for admin approval. Ingest key is issued only when approved.');
-      }catch(e){setErr(e.message)}finally{setBusy(false)}
+      }catch(e){toast(e.message)}finally{setBusy(false)}
       return;
     }
   };
@@ -111,7 +110,6 @@ export default function Registry() {
               <SelectField label="Gateway source" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} options={[{value:'plc',label:'Direct PLC'},{value:'api',label:'API gateway'}]} />
               <p className="text-xs text-mute">Machine photos are not supported by the registration API.</p>
             </>)}
-          {err && <p role="alert" className="rounded-xl bg-bad-bg px-3.5 py-2.5 text-sm text-bad">{err}</p>}
           <div className="flex justify-end gap-2.5 pt-2"><Btn onClick={() => setDlg(null)}>Cancel</Btn><Btn variant="primary" disabled={busy} type="submit">{dlg?.edit ? 'Save changes' : 'Request approval'}</Btn></div>
         </form>
       </Modal>
@@ -129,7 +127,7 @@ export default function Registry() {
             await removeMachine(del.plant.id,del.machine.id);
             toast('Machine deleted. Gateway access for this machine must be revoked by the backend.');
             setDel(null);
-          }catch(e){setErr(e.message);toast('Could not delete machine: '+e.message);setDel(null);}
+          }catch(e){toast(e.message, 'error');toast('Could not delete machine: '+e.message, 'error');setDel(null);}
           finally{setBusy(false);}
         }} />
     </>
