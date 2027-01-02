@@ -8,7 +8,7 @@ import { hours, num } from '../lib/format';
 import { Avatar, Btn, Card, Chip, Empty, Mini, Row, SectionTitle, StatusChip, Tile, cx } from '../components/ui';
 
 function CameraPanel({ m }) {
-  const { frame, isLive , imageRevision } = useApp();
+  const { frame, isLive } = useApp();
   return (
     <Card className="!p-3 sm:!p-4">
       <div className="mb-3 flex items-center justify-between gap-3 px-1"><div className="flex items-center gap-2 font-display font-bold"><Camera size={18} aria-hidden />Camera</div>
@@ -35,7 +35,7 @@ function CameraPanel({ m }) {
 
 export default function MachineDetail() {
   const { pid, mid } = useParams();
-  const { plants, alerts, settings, link, isLive, setCameraScope } = useApp();
+  const { plants, alerts, settings, link, isLive, setCameraScope, imageRevision } = useApp();
   useEffect(() => { setCameraScope({plantId:pid,machineId:mid}); return () => setCameraScope(null); }, [pid,mid,setCameraScope]);
   const p = plants.find((x) => x.id === pid);
   const m = p?.machines.find((x) => x.id === mid);
