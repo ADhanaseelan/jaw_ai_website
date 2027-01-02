@@ -6,7 +6,7 @@ import { Avatar, Btn, Card, ConfirmDialog, Empty, PhotoField, Field, Modal, Page
 
 export default function Registry() {
   useTitle('Plants & machines');
-  const { plants, addPlant, addMachine, rotateKey, removeMachine, updatePlant, updateMachine, isLive } = useApp();
+  const { plants, addPlant, addMachine, rotateKey, removeMachine, updatePlant, updateMachine, isLive, uploadEntityImage, deleteEntityImage, imageRevision } = useApp();
   const [del, setDel] = useState(null); // {plant, machine}
   const [q, setQ] = useState('');
   const [dlg, setDlg] = useState(null); // {type:'plant'|'machine'|'key', plantId?, machine?, key?}
@@ -23,8 +23,8 @@ export default function Registry() {
   const [busy,setBusy]=useState(false);
   const open = (d) => {
     setCopyStatus('idle');
-    if (d.edit && d.type === 'plant') { const p = d.plant; setF({ ...blank, code: p.code || '', name: p.name, client: p.client || '', district: p.city || '', logo: p.logo || blank.logo, photo: p.photo || '' }); }
-    else if (d.edit) { const m = d.machine; setF({ ...blank, code: m.code || '', name: m.name, type: m.role || '', camera: m.camera || '', source: m.protocol || blank.source, photo: m.photo || '' }); }
+    if (d.edit && d.type === 'plant') { const p = d.plant; setF({ ...blank, code: p.code || '', name: p.name, client: p.client || '', district: p.city || '', logo: p.logo || blank.logo, photo: '' }); }
+    else if (d.edit) { const m = d.machine; setF({ ...blank, code: m.code || '', name: m.name, type: m.role || '', camera: m.camera || '', source: m.protocol || blank.source, photo: '' }); }
     else setF(blank);
     setDlg(d);
   };
@@ -40,13 +40,13 @@ export default function Registry() {
     if (dlg.type === 'plant') {
       if (plants.some((p) => p.id !== dlg.plant?.id && same(p.code || ''))) return toast('This plant ID is already used.', 'error');
       const v = { code, name, client: f.client.trim(), city: f.district.trim(), logo: f.logo, photo: f.photo };
-      if (dlg.edit) {try {setBusy(true);await updatePlant(dlg.plant.id,{...v,district:v.city});setDlg(null);toast('Plant updated successfully.');}catch(e){toast(e.message, 'error');}finally{setBusy(false);}return;}
+      if (dlg.edit) {try {setBusy(true);await updatePlant(dlg.plant.id,{...v,district:v.city});if(f.photo.startsWith('data:image/'))await uploadEntityImage('plant',dlg.plant.id,f.photo);setDlg(null);toast('Plant and photo saved successfully.');}catch(e){toast(e.message, 'error');}finally{setBusy(false);}return;}
       try{setBusy(true);await addPlant({...v,district:v.city});setDlg(null);toast('Plant registration submitted for admin approval.');}catch(e){toast(e.message)}finally{setBusy(false)}
       return;
     } else {
       if (plants.some((p) => p.machines.some((m) => m.id !== dlg.machine?.id && same(m.code || '')))) return toast('This machine ID is already used.', 'error');
       const v = { code, name, role: f.type.trim(), camera: f.camera.trim(), protocol: f.source, photo: f.photo };
-      if (dlg.edit) {try {setBusy(true);await updateMachine(dlg.plantId,dlg.machine.id,{...v,type:v.role,source:v.protocol});setDlg(null);toast('Machine updated successfully.');}catch(e){toast(e.message, 'error');}finally{setBusy(false);}return;}
+      if (dlg.edit) {try {setBusy(true);await updateMachine(dlg.plantId,dlg.machine.id,{...v,type:v.role,source:v.protocol});if(f.photo.startsWith('data:image/'))await uploadEntityImage('machine',dlg.plantId+'~'+dlg.machine.id,f.photo);setDlg(null);toast('Machine and photo saved successfully.');}catch(e){toast(e.message, 'error');}finally{setBusy(false);}return;}
       try{setBusy(true);await addMachine(dlg.plantId,{code,name,type:v.role,camera:v.camera,source:v.protocol});
         setDlg(null);toast('Machine registration submitted for admin approval. Ingest key is issued only when approved.');
       }catch(e){toast(e.message)}finally{setBusy(false)}
@@ -67,7 +67,7 @@ export default function Registry() {
           {list.map((p) => (
             <div key={p.id} className="rounded-2xl border border-line bg-card p-4 shadow-sm transition-colors hover:border-accent/35 sm:p-5">
               <div className="flex flex-wrap items-center gap-3">
-                <Avatar src={p.photo} round={false} className="h-11 w-11 !rounded-xl font-display" initials={'P' + (p.name.match(/\d+/)?.[0] ?? p.name[0])} />
+                <Avatar src={p.photo} cloudKind="plant" cloudId={p.id} imageRevision={imageRevision} round={false} className="h-11 w-11 !rounded-xl font-display" initials={'P' + (p.name.match(/\d+/)?.[0] ?? p.name[0])} />
                 <div className="min-w-0 flex-1"><div className="truncate font-bold">{p.client ? `${p.name} · ${p.client}` : p.name}</div><div className="truncate text-sm text-mute">{[p.code, p.city].filter(Boolean).join(' · ')}</div></div>
                 {<Btn icon={Plus} onClick={() => open({ type: 'machine', plantId: p.id })}>Add machine</Btn>}
                 {<Btn icon={Pencil} aria-label={`Edit ${p.name}`} onClick={() => open({ type: 'plant', edit: true, plant: p })}>Edit</Btn>}
@@ -76,7 +76,7 @@ export default function Registry() {
               <ul className="mt-3 space-y-2">
                 {p.machines.map((m) => (
                   <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-bg/55 px-3.5 py-3 transition-colors hover:border-accent/30">
-                    {m.photo ? <Avatar src={m.photo} round={false} className="h-9 w-9 !rounded-xl" /> : <Tile icon={HardDrive} size="sm" />}
+                    <Avatar src={m.photo} cloudKind="machine" cloudId={p.id+'~'+m.id} imageRevision={imageRevision} icon={HardDrive} round={false} className="h-9 w-9 !rounded-xl" />
                     <div className="min-w-[9rem] flex-1"><div className="font-semibold">{m.name}</div><div className="text-sm text-mute">{[m.code, m.protocol, m.role].filter(Boolean).join(' · ')}</div></div>
                     <StatusChip status={m.status} />
                     {<Btn icon={Pencil} aria-label={`Edit ${m.name}`} onClick={() => open({ type: 'machine', edit: true, plantId: p.id, machine: m })}>Edit</Btn>}
@@ -99,7 +99,10 @@ export default function Registry() {
               <Field label="Client / company" value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })} placeholder="Company name" />
               <Field label="District" value={f.district} onChange={(e) => setF({ ...f, district: e.target.value })} placeholder="District" />
               <SelectField label="Company logo" value={f.logo} onChange={(e) => setF({ ...f, logo: e.target.value })} options={['Nithil / default']} />
-              <p className="text-xs text-mute">Plant photos cannot be uploaded through the existing backend registration API.</p>
+              {dlg?.edit ? <>
+                <PhotoField label="Plant photo / logo" value={f.photo} onChange={photo => setF({...f,photo})} />
+                <button type="button" onClick={async()=>{try{await deleteEntityImage('plant',dlg.plant.id);setF({...f,photo:''});toast('Plant photo removed.');}catch(e){toast(e.message,'error')}}} className="text-xs font-semibold text-bad hover:underline">Remove saved cloud photo</button>
+              </> : <p className="text-xs text-mute">After approval, edit the registered plant to upload its photo to private S3.</p>}
             </>) : (
             <>
               {!dlg?.edit && <SelectField label="Plant" value={dlg?.plantId} onChange={(e) => setDlg({ ...dlg, plantId: e.target.value })} options={plants.map((p) => ({ value: p.id, label: p.client ? `${p.name} · ${p.client}` : p.name }))} />}
@@ -108,7 +111,10 @@ export default function Registry() {
               <Field label="Machine type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} placeholder="Primary crusher" />
               <Field label="Camera ID (optional)" value={f.camera} onChange={(e) => setF({ ...f, camera: e.target.value })} placeholder="CAM-01" />
               <SelectField label="Gateway source" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} options={[{value:'plc',label:'Direct PLC'},{value:'api',label:'API gateway'}]} />
-              <p className="text-xs text-mute">Machine photos are not supported by the registration API.</p>
+              {dlg?.edit ? <>
+                <PhotoField label="Machine photo" value={f.photo} onChange={photo => setF({...f,photo})} />
+                <button type="button" onClick={async()=>{try{await deleteEntityImage('machine',dlg.plantId+'~'+dlg.machine.id);setF({...f,photo:''});toast('Machine photo removed.');}catch(e){toast(e.message,'error')}}} className="text-xs font-semibold text-bad hover:underline">Remove saved cloud photo</button>
+              </> : <p className="text-xs text-mute">After approval, edit the registered machine to upload its photo to private S3.</p>}
             </>)}
           <div className="flex justify-end gap-2.5 pt-2"><Btn onClick={() => setDlg(null)}>Cancel</Btn><Btn variant="primary" disabled={busy} type="submit">{dlg?.edit ? 'Save changes' : 'Request approval'}</Btn></div>
         </form>
