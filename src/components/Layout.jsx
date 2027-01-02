@@ -127,7 +127,7 @@ function ApprovalsDialog({ open, onClose }) {
         </div>
         <div className="flex gap-2" role="group" aria-label="Approval status">
           {[['pending', 'Pending (' + pending.length + ')'], ['approved', 'Approved'], ['rejected', 'Rejected']].map(([value, text]) => (
-            <button key={value} type="button" onClick={() => { setStatus(value); setMessage(''); }}
+            <button key={value} type="button" onClick={() => { setStatus(value); }}
               aria-pressed={status === value}
               className={cx('rounded-xl border px-3.5 py-2 text-xs font-semibold transition', status === value ? 'border-brand bg-brand text-on-brand shadow-sm' : 'border-line bg-card text-mute hover:border-accent/40 hover:bg-soft')}>{text}</button>
           ))}
