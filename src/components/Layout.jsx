@@ -187,13 +187,27 @@ function ProfileDialog({ open, onClose }) {
   const { profile, setProfile, session } = useApp();
   const [f, setF] = useState(profile);
   useEffect(() => { if (open) setF(profile); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = (e) => { e.preventDefault(); setProfile({ name: f.name.trim(), photo: f.photo }); onClose(); };
+  const [saving, setSaving] = useState(false);
+  const save = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await setProfile({ name: f.name.trim(), photo: f.photo });
+      toast('Profile updated. Photo saved in this browser.');
+      onClose();
+    } catch (error) {
+      toast(error.message || 'Could not save profile photo.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <Modal open={open} onClose={onClose} title="Edit profile">
       <form onSubmit={save} className="space-y-4">
         <PhotoField label="Profile photo" round value={f.photo} onChange={(photo) => setF({ ...f, photo })} />
+        <p className="text-xs text-mute">Photo is saved only in this browser. Cloud sync is not yet available.</p>
         <Field label="Display name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={session?.name} hint="Shown on this browser only. Your sign-in name does not change." />
-        <div className="flex justify-end gap-2.5 pt-1"><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" type="submit">Save</Btn></div>
+        <div className="flex justify-end gap-2.5 pt-1"><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</Btn></div>
       </form>
     </Modal>
   );
