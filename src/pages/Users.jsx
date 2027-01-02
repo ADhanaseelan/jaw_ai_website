@@ -14,12 +14,32 @@ export default function Users() {
   const [open, setOpen] = useState(false);
   const [busy,setBusy]=useState(false);
   const [f, setF] = useState({ name: '', role: 'Employee', plant: plants[0]?.id || '', password: '' });
+  // Snapshot data arrives asynchronously; keep the controlled select aligned
+  // with the first real plant instead of silently submitting an empty ID.
+  const selectedPlantId = plants.some((p) => p.id === f.plant) ? f.plant : (plants[0]?.id || '');
+  const openAddUser = () => {
+    setF({ name: '', role: 'Employee', plant: plants[0]?.id || '', password: '' });
+    setOpen(true);
+  };
   const list = users.filter((u) => u.name.toLowerCase().includes(q.toLowerCase()) && (role === 'All roles' || u.role === role) && (status === 'All statuses' || (status === 'Active') === u.active));
-  const save=async(e)=>{e.preventDefault();if(!f.name.trim()||!f.password)return toast('Enter username and password.', 'error');setBusy(true);try{
-    await addUser({...f,name:f.name.trim(),plantId:f.role==='Administrator'?null:f.plant});
-    setOpen(false);setF({name:'',role:'Employee',plant:plants[0]?.id||'',password:''});
-    toast('Account request submitted. Awaiting administrator approval.');
-  }catch(e){toast(e.message || 'Invalid registration details.', 'error')}finally{setBusy(false)}};
+  const save=async(e)=>{
+    e.preventDefault();
+    const username = f.name.trim();
+    if (!/^[A-Za-z][A-Za-z0-9_.-]{2,39}$/.test(username))
+      return toast('Username must be 3–40 characters and begin with a letter.', 'error');
+    if (f.password.length < 8 || f.password.length > 128)
+      return toast('Password must contain 8–128 characters.', 'error');
+    if (f.role === 'Employee' && !selectedPlantId)
+      return toast('Select a registered plant for this employee.', 'error');
+    setBusy(true);
+    try {
+      await addUser({...f,name:username,plantId:f.role==='Administrator'?null:selectedPlantId});
+      setOpen(false);
+      setF({name:'',role:'Employee',plant:plants[0]?.id||'',password:''});
+      toast('Account request submitted. Awaiting administrator approval.');
+    }catch(e){toast(e.message || 'Unable to submit account request.', 'error')}
+    finally{setBusy(false)}
+  };
   const changeActive=async id=>{try{await toggleUser(id);toast('Account status updated.')}catch(e){toast(e.message,'error')}};
   const deleteSelected=async()=>{try{await removeUser(del.id);setDel(null);toast('Account deleted.')}catch(e){toast(e.message,'error')}};
   return (
@@ -30,7 +50,7 @@ export default function Users() {
         <Mini label="Employees" value={users.filter((u) => u.role === 'Employee').length} /><Mini label="Active now" value={users.filter((u) => u.active).length} />
       </div>
       <Card>
-        <SectionTitle title="Employee & admin accounts" right={<Btn variant="primary" icon={Plus} onClick={() => setOpen(true)}>Add user</Btn>} />
+        <SectionTitle title="Employee & admin accounts" right={<Btn variant="primary" icon={Plus} onClick={openAddUser}>Add user</Btn>} />
         <div className="mt-4 flex flex-col gap-2.5 md:flex-row">
           <SearchInput className="md:flex-1" placeholder="Search username" aria-label="Search username" value={q} onChange={(e) => setQ(e.target.value)} />
           <Select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} className="md:w-44" options={['All roles', 'Administrator', 'Employee']} />
@@ -51,7 +71,7 @@ export default function Users() {
         <form onSubmit={save} className="space-y-4">
           <Field label="Username" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
           <SelectField label="Role" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} options={['Employee', 'Administrator']} />
-          {f.role === 'Employee' && <SelectField label="Plant" value={f.plant} onChange={(e) => setF({ ...f, plant: e.target.value })} options={plants.map((p) => ({value:p.id,label:p.name}))} />}
+          {f.role === 'Employee' && <SelectField label="Plant" value={selectedPlantId} onChange={(e) => setF({ ...f, plant: e.target.value })} options={plants.map((p) => ({value:p.id,label:p.name}))} />}
           <Field label="Password (minimum 8 characters)" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required />
           <p className="text-xs text-mute">Account creation requires approval. The server hashes the password before storing the pending request.</p>
           <div className="flex justify-end gap-2.5 pt-1"><Btn onClick={() => setOpen(false)}>Cancel</Btn><Btn variant="primary" type="submit" disabled={busy}>Request approval</Btn></div>
