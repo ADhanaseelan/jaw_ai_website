@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import { Bell, MapPin } from 'lucide-react';
 import { Avatar, Card, Mini, StatusChip, statusDot, cx } from './ui';
+import { useApp } from '../lib/store';
 import { alertsLabel, fmtHz, fmtTph, plantNote, plantState, plantTotals } from '../lib/derive';
 import { num } from '../lib/format';
 
-const Initials = ({ p }) => <Avatar src={p.photo} round={false} className="h-12 w-12 font-display text-lg" initials={'P' + (p.name.match(/\d+/)?.[0] ?? p.name[0])} />;
+const Initials = ({ p }) => { const { imageRevision } = useApp(); return <Avatar cloudKind="plant" cloudId={p.id} imageRevision={imageRevision} src={p.photo} round={false} className="h-12 w-12 font-display text-lg" initials={'P' + (p.name.match(/\d+/)?.[0] ?? p.name[0])} />; };
 
 function Progress({ value, className }) {
   return (
