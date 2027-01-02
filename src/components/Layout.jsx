@@ -193,7 +193,7 @@ function ProfileDialog({ open, onClose }) {
     setSaving(true);
     try {
       await setProfile({ name: f.name.trim(), photo: f.photo });
-      toast('Profile updated. Photo saved in this browser.');
+      toast('Profile updated and synced to AWS.');
       onClose();
     } catch (error) {
       toast(error.message || 'Could not save profile photo.', 'error');
@@ -205,7 +205,7 @@ function ProfileDialog({ open, onClose }) {
     <Modal open={open} onClose={onClose} title="Edit profile">
       <form onSubmit={save} className="space-y-4">
         <PhotoField label="Profile photo" round value={f.photo} onChange={(photo) => setF({ ...f, photo })} />
-        <p className="text-xs text-mute">Photo is saved only in this browser. Cloud sync is not yet available.</p>
+        <p className="text-xs text-mute">Photo uploads securely to private AWS S3 and appears on your other devices after sign-in.</p>
         <Field label="Display name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={session?.name} hint="Shown on this browser only. Your sign-in name does not change." />
         <div className="flex justify-end gap-2.5 pt-1"><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</Btn></div>
       </form>
