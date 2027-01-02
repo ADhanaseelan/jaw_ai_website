@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, HardDrive, KeyRound, Pencil, Plus, Factory, Trash2 } from 'lucide-react';
+import { Check, Copy, HardDrive, KeyRound, Pencil, Plus, Factory, Trash2 } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { useTitle } from '../lib/hooks';
 import { Avatar, Btn, Card, ConfirmDialog, Empty, PhotoField, Field, Modal, PageHead, SearchInput, SectionTitle, SelectField, StatusChip, Tile } from '../components/ui';
@@ -14,9 +14,17 @@ export default function Registry() {
   const [f, setF] = useState(blank);
   const [err, setErr] = useState('');
   const [notice,setNotice]=useState('');
+  const [copyStatus,setCopyStatus]=useState('idle');
+  const copyKey = async () => {
+    try {
+      if (!dlg?.key || !navigator.clipboard?.writeText) throw Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(dlg.key);
+      setCopyStatus('success');
+    } catch {setCopyStatus('error');}
+  };
   const [busy,setBusy]=useState(false);
   const open = (d) => {
-    setErr('');
+    setErr('');setCopyStatus('idle');
     if (d.edit && d.type === 'plant') { const p = d.plant; setF({ ...blank, code: p.code || '', name: p.name, client: p.client || '', district: p.city || '', logo: p.logo || blank.logo, photo: p.photo || '' }); }
     else if (d.edit) { const m = d.machine; setF({ ...blank, code: m.code || '', name: m.name, type: m.role || '', camera: m.camera || '', source: m.protocol || blank.source, photo: m.photo || '' }); }
     else setF(blank);
@@ -51,7 +59,7 @@ export default function Registry() {
     <>
       <PageHead eyebrow="Administration" title="Plant management" actions={<><Btn variant="primary" icon={Plus} onClick={() => open({ type: 'plant' })}>Add plant</Btn>
         <Btn icon={Plus} onClick={() => plants[0] && open({ type: 'machine', plantId: plants[0].id })} disabled={!plants.length}>Add machine</Btn></>} />
-      <p className="rounded-xl bg-soft px-4 py-3 text-sm text-mute">New plant and machine registrations require approval. Existing plant and machine details can be edited; machine deletion requires server support. Plant deletion is disabled to protect associated records.</p>
+      <p className="rounded-2xl border border-accent/20 bg-soft/55 px-4 py-3 text-sm leading-relaxed text-ink"><span className="font-semibold">Registration approvals enabled.</span> New plants and machines require approval. Existing records can be edited; machine deletion requires confirmation. Plant deletion is disabled to protect linked data.</p>
       {notice && <p role="status" className="rounded-xl border border-line bg-soft px-4 py-3 text-sm">{notice}</p>}
       <Card>
         <SectionTitle title="Register plants & machines" right={<Tile icon={Factory} size="sm" />} />
@@ -61,7 +69,7 @@ export default function Registry() {
         </div>
         <div className="mt-4 space-y-4">
           {list.map((p) => (
-            <div key={p.id} className="rounded-2xl border border-line p-3.5 sm:p-4">
+            <div key={p.id} className="rounded-2xl border border-line bg-card p-4 shadow-sm transition-colors hover:border-accent/35 sm:p-5">
               <div className="flex flex-wrap items-center gap-3">
                 <Avatar src={p.photo} round={false} className="h-11 w-11 !rounded-xl font-display" initials={'P' + (p.name.match(/\d+/)?.[0] ?? p.name[0])} />
                 <div className="min-w-0 flex-1"><div className="truncate font-bold">{p.client ? `${p.name} · ${p.client}` : p.name}</div><div className="truncate text-sm text-mute">{[p.code, p.city].filter(Boolean).join(' · ')}</div></div>
@@ -71,13 +79,13 @@ export default function Registry() {
               </div>
               <ul className="mt-3 space-y-2">
                 {p.machines.map((m) => (
-                  <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-bg px-3.5 py-3">
+                  <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-bg/55 px-3.5 py-3 transition-colors hover:border-accent/30">
                     {m.photo ? <Avatar src={m.photo} round={false} className="h-9 w-9 !rounded-xl" /> : <Tile icon={HardDrive} size="sm" />}
                     <div className="min-w-[9rem] flex-1"><div className="font-semibold">{m.name}</div><div className="text-sm text-mute">{[m.code, m.protocol, m.role].filter(Boolean).join(' · ')}</div></div>
                     <StatusChip status={m.status} />
                     {<Btn icon={Pencil} aria-label={`Edit ${m.name}`} onClick={() => open({ type: 'machine', edit: true, plantId: p.id, machine: m })}>Edit</Btn>}
                     {!isLive && <Btn icon={KeyRound} onClick={() => open({ type: 'key', machine: m, key: rotateKey(m.id) })}>Rotate key</Btn>}
-                    {<Btn icon={Trash2} className="!text-bad" aria-label={`Delete ${m.name}`} onClick={() => setDel({ plant: p, machine: m })}>Delete</Btn>}
+                    {<Btn icon={Trash2} className="!border-bad/20 !bg-bad-bg/40 !text-bad hover:!bg-bad-bg" aria-label={`Delete ${m.name}`} onClick={() => setDel({ plant: p, machine: m })}>Delete</Btn>}
                   </li>))}
                 {!p.machines.length && <li className="px-1 py-2 text-sm text-mute">No registered machines.</li>}
               </ul>
@@ -112,8 +120,8 @@ export default function Registry() {
       </Modal>
       <Modal open={dlg?.type === 'key'} onClose={() => setDlg(null)} title="Approved machine gateway key">
         <p className="text-sm text-mute">New key for <b className="text-ink">{dlg?.machine?.name}</b>. Copy it now, it is not shown again. This is a real machine ingest key; protect it as a secret.</p>
-        <code className="mt-3 block break-all rounded-xl bg-bg p-3 text-xs">{dlg?.key}</code>
-        <div className="mt-4 flex justify-end gap-2.5"><Btn icon={Copy} onClick={() => navigator.clipboard?.writeText(dlg.key)}>Copy</Btn><Btn variant="primary" onClick={() => setDlg(null)}>Done</Btn></div>
+        <code className="mt-3 block select-all break-all rounded-xl border border-line bg-bg p-3 text-xs">{dlg?.key}</code>
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2.5"><span role="status" aria-live="polite" className={copyStatus === "success" ? "mr-auto text-xs font-semibold text-ok" : "mr-auto text-xs text-bad"}>{copyStatus === "success" ? "Copied to clipboard" : copyStatus === "error" ? "Copy failed. Select the key manually." : ""}</span><Btn icon={copyStatus === "success" ? Check : Copy} onClick={copyKey}>{copyStatus === "success" ? "Copied!" : "Copy key"}</Btn><Btn variant="primary" onClick={() => setDlg(null)}>Done</Btn></div>
       </Modal>
       <ConfirmDialog open={!!del} title={del?.machine ? 'Delete machine' : 'Delete plant'}
         message={del?.machine ? `Delete the machine "${del.machine.name}" from ${del.plant.name}?` : `Delete the plant "${del?.plant.name}" and all its ${del?.plant.machines.length || 0} machine(s)?`}
