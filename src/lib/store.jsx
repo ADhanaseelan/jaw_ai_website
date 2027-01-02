@@ -4,6 +4,7 @@ import {
   createUserRemote,deleteUserRemote,fetchActivity,fetchProfile,fetchSeries,fetchUsers,
   hasToken,isLive,login as apiLogin,logoutRemote,mapSnapshot,request,validateWebsiteSession,
   rotateKeyRemote,setExpiredHandler,setUserActiveRemote,updateProfileRemote,
+  updatePlantRemote,updateMachineRemote,deleteMachineRemote,
   fetchApprovals,submitApproval as submitApprovalRemote,reviewApproval as reviewApprovalRemote
 } from './live';
 
@@ -208,10 +209,20 @@ export function AppProvider({children}){
   // Do not pretend these changes persisted: surface an actionable error.
   const notSupported=async()=>{throw Error('Backend does not expose this operation. No data was changed.');};
   const saveSettings=notSupported;
-  const updatePlant=notSupported;
-  const updateMachine=notSupported;
+  const updatePlant=useCallback(async (pid,p)=>{
+    await updatePlantRemote(pid,{name:p.name,client:p.client||p.name,district:p.district||p.city||'',logo:'default'});
+    await refreshRegistry();
+  },[refreshRegistry]);
+  const updateMachine=useCallback(async (pid,mid,m)=>{
+    await updateMachineRemote(pid,mid,{name:m.name,type:m.type||m.role,camera_id:m.camera||null,source:m.source||m.protocol||'api'});
+    await refreshRegistry();
+  },[refreshRegistry]);
+  // Plant deletion stays disabled until a safe server endpoint is available.
   const removePlant=notSupported;
-  const removeMachine=notSupported;
+  const removeMachine=useCallback(async (pid,mid)=>{
+    await deleteMachineRemote(pid,mid);
+    await refreshRegistry();
+  },[refreshRegistry]);
   const requestExport=notSupported;
   const decideExport=notSupported;
   const getSeries=useCallback((range,scope)=>fetchSeries(range,link.today,scope),[link.today]);
@@ -223,7 +234,7 @@ export function AppProvider({children}){
     cameraScope,setCameraScope,snapshotId,approvals,approvalError,refreshApprovals,reviewChange
   }),[theme,session,restoring,shownPlants,alerts,reasons,users,settings,link,frame,now,isAdmin,addPlant,addMachine,rotateKey,
     addUser,toggleUser,removeUser,getSeries,activity,exportsList,profile,displayName,cameraScope,snapshotId,setTheme,setProfile,signOut,
-    approvals,approvalError,refreshApprovals,reviewChange]);
+    approvals,approvalError,refreshApprovals,reviewChange,updatePlant,updateMachine,removeMachine]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 const sumKnown = numbers=>{
