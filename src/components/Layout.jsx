@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, BarChart3, CalendarDays, ChevronDown, ClipboardCheck, Factory, LayoutDashboard, LogOut, Menu, Moon, SlidersHorizontal, Sun, User, UserPen, Users, Wifi, WifiOff, X } from 'lucide-react';
+import { Bell, BarChart3, CalendarDays, Check, Copy, ChevronDown, ClipboardCheck, Factory, LayoutDashboard, LogOut, Menu, Moon, SlidersHorizontal, Sun, User, UserPen, Users, Wifi, WifiOff, X } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { longDate } from '../lib/format';
 import { Avatar, Btn, cx, Field, Logo, Modal, PhotoField, StatusChip } from './ui';
@@ -84,23 +84,41 @@ function ApprovalsDialog({ open, onClose }) {
   const [notes, setNotes] = useState({});
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
+  const [messageKind, setMessageKind] = useState('success');
   const [oneTimeKey, setOneTimeKey] = useState(null);
+  const [copyState, setCopyState] = useState('idle');
   useEffect(() => {
-    if (open) { setStatus('pending'); setMessage(''); setOneTimeKey(null); void refreshApprovals(); }
+    if (copyState === 'idle') return undefined;
+    const timer = setTimeout(() => setCopyState('idle'), 3000);
+    return () => clearTimeout(timer);
+  }, [copyState]);
+  const copyGatewayKey = async () => {
+    if (!oneTimeKey?.key) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(oneTimeKey.key);
+      setCopyState('success');
+    } catch {
+      setCopyState('error');
+    }
+  };
+  useEffect(() => {
+    if (open) { setStatus('pending'); setMessage(''); setOneTimeKey(null); setCopyState('idle'); void refreshApprovals(); }
   }, [open, refreshApprovals]);
   const pending = approvals.filter((x) => x.status === 'pending');
   const shown = approvals.filter((x) => status === 'all' || x.status === status);
   const label = { plant: 'New plant', machine: 'New machine', user: 'New user' };
   const submitReview = async (item, decision) => {
     const note = (notes[item.id] || '').trim();
-    if (note.length < 3) { setMessage('Write an audit note (at least 3 characters) before reviewing.'); return; }
+    if (note.length < 3) { setMessageKind('error'); setMessage('Write an audit note (at least 3 characters) before reviewing.'); return; }
     setBusy(item.id); setMessage('');
     try {
       const result = await reviewChange(item.id, decision, note);
       setNotes((old) => ({ ...old, [item.id]: '' }));
+      setMessageKind('success');
       setMessage(decision === 'approve' ? 'Request approved and saved to the server.' : 'Request rejected and recorded in the audit log.');
       if (result?.ingest_key) setOneTimeKey({ key: result.ingest_key, plant: result.plant_id, machine: result.machine_id });
-    } catch (error) { setMessage(error.message || 'Review failed. No change was saved.'); }
+    } catch (error) { setMessageKind('error'); setMessage(error.message || 'Review failed. No change was saved.'); }
     finally { setBusy(''); }
   };
   return (
@@ -114,17 +132,19 @@ function ApprovalsDialog({ open, onClose }) {
           {[['pending', 'Pending (' + pending.length + ')'], ['approved', 'Approved'], ['rejected', 'Rejected']].map(([value, text]) => (
             <button key={value} type="button" onClick={() => { setStatus(value); setMessage(''); }}
               aria-pressed={status === value}
-              className={cx('rounded-lg px-3 py-2 text-xs font-semibold transition', status === value ? 'bg-brand text-on-brand' : 'border border-line text-mute hover:bg-soft')}>{text}</button>
+              className={cx('rounded-xl border px-3.5 py-2 text-xs font-semibold transition', status === value ? 'border-brand bg-brand text-on-brand shadow-sm' : 'border-line bg-card text-mute hover:border-accent/40 hover:bg-soft')}>{text}</button>
           ))}
         </div>
         {approvalError && <p role="alert" className="rounded-xl bg-bad-bg px-3 py-2 text-sm text-bad">{approvalError}</p>}
-        {message && <p role="status" className="rounded-xl bg-soft px-3 py-2 text-sm">{message}</p>}
+        {message && <p role={messageKind === 'error' ? 'alert' : 'status'} className={cx('flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium',messageKind === 'error' ? 'border-bad/20 bg-bad-bg text-bad' : 'border-ok/20 bg-ok-bg text-ok')}>{messageKind === 'success' && <Check size={16} aria-hidden />}{message}</p>}
         {oneTimeKey && (
-          <div className="rounded-xl border border-accent bg-soft p-3">
-            <p className="text-sm font-semibold">Machine approved — copy the one-time gateway key now</p>
+          <div className="rounded-2xl border border-accent/35 bg-soft/60 p-4 shadow-sm">
+            <p className="flex items-center gap-2 text-sm font-semibold text-ink"><Check size={17} className="text-ok" aria-hidden />Machine approved — copy the one-time gateway key now</p>
             <p className="mt-1 text-xs text-mute">{oneTimeKey.plant} / {oneTimeKey.machine}. The key cannot be retrieved later.</p>
-            <code className="mt-2 block break-all rounded-lg border border-line bg-card p-2 text-xs">{oneTimeKey.key}</code>
-            <div className="mt-2"><Btn onClick={() => navigator.clipboard?.writeText(oneTimeKey.key)}>Copy key</Btn></div>
+            <code className="mt-3 block select-all break-all rounded-xl border border-line bg-card px-3 py-3 font-mono text-xs leading-relaxed text-ink">{oneTimeKey.key}</code>
+            <div className="mt-3 flex flex-wrap items-center gap-2.5"><Btn variant="primary" icon={copyState === "success" ? Check : Copy} onClick={copyGatewayKey}>{copyState === "success" ? "Copied!" : "Copy key"}</Btn>
+              <span role="status" aria-live="polite" className={cx("text-xs font-medium",copyState === "success" ? "text-ok" : "text-bad")}>{copyState === "success" ? "Copied to clipboard" : copyState === "error" ? "Copy failed. Select and copy the key manually." : ""}</span>
+            </div>
           </div>
         )}
         <ul className="max-h-[55vh] space-y-3 overflow-y-auto pr-1">
@@ -136,13 +156,13 @@ function ApprovalsDialog({ open, onClose }) {
               : item.kind === 'machine'
                 ? [['Plant ID', d.plant_id], ['Machine ID', d.id], ['Name', d.name], ['Type', d.type], ['Source', d.source], ['Camera ID', d.camera_id || 'None']]
                 : [['Plant ID', d.id], ['Name', d.name], ['Client', d.client], ['District', d.district || 'Not specified']];
-            return <li key={item.id} className="rounded-2xl border border-line bg-bg/60 p-3.5">
+            return <li key={item.id} className="rounded-2xl border border-line bg-card p-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="font-semibold">{label[item.kind] || item.kind}: {identifier}</div>
                 <StatusChip status={item.status === 'pending' ? 'Pending approval' : item.status === 'approved' ? 'Approved' : 'Rejected'} />
               </div>
               <div className="mt-1 text-xs text-mute">Requested by {item.requester} · {new Date(item.requested_at * 1000).toLocaleString('en-IN')}</div>
-              <dl className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-line p-3 sm:grid-cols-2">
+              <dl className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-line bg-bg/65 p-3 sm:grid-cols-2">
                 {fields.map(([title, value]) => <div key={title} className="min-w-0">
                   <dt className="text-[11px] text-mute">{title}</dt><dd className="break-words text-sm font-medium">{value || '—'}</dd>
                 </div>)}
