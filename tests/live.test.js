@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source=(await readFile(new URL('../src/lib/live.js',import.meta.url),'utf8'))
-  .replace('import.meta.env.VITE_API_URL',JSON.stringify('https://13.204.243.60'));
+  .replace('import.meta.env.VITE_API_URL',JSON.stringify('https://13.204.243.60'))
+  .replace(/^import \{WEBSITE_SESSION_KEY,makeWebsiteSession,validWebsiteSession\} from '\.\/websiteSession\.js';/m,
+    "const WEBSITE_SESSION_KEY='test-session'; const makeWebsiteSession=()=>({}); const validWebsiteSession=()=>false;");
 const {mapSnapshot,isLive,API_URL}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 
 const sample=()=>({
