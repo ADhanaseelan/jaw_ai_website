@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   clearToken,connectCamera,connectLive,createMachineRemote,createPlantRemote,
-  createUserRemote,deleteUserRemote,fetchActivity,fetchProfile,fetchSeries,fetchUsers,
+  createUserRemote,deleteUserRemote,fetchActivity,fetchSeries,fetchUsers,
   hasToken,isLive,login as apiLogin,logoutRemote,mapSnapshot,request,validateWebsiteSession,
-  rotateKeyRemote,setExpiredHandler,setUserActiveRemote,updateProfileRemote,
+  rotateKeyRemote,setExpiredHandler,setUserActiveRemote,
   updatePlantRemote,updateMachineRemote,deleteMachineRemote,
   fetchApprovals,submitApproval as submitApprovalRemote,reviewApproval as reviewApprovalRemote,
   fetchStoredImage,uploadStoredImage,deleteStoredImage
@@ -162,12 +162,14 @@ export function AppProvider({children}){
   useEffect(()=>{
     if(!session)return;
     let dead=false;
-    void Promise.allSettled([fetchProfile(), fetchStoredImage('profile', 'me')]).then(([details, image]) => {
-      if (dead) { if (image.status === 'fulfilled' && image.value) URL.revokeObjectURL(image.value); return; }
-      const p = details.status === 'fulfilled' ? details.value : {};
-      setProfileState({name:p.display_name||'',email:p.email||'',phone:p.phone||'',
-        photo:image.status === 'fulfilled' ? image.value : ''});
-    });
+    // Production image service is available; profile metadata is browser-local.
+    // Do not depend on /api/auth/profile, which may not exist on this deployment.
+    const displayName = read('jaw-ai-display-name:' + session.name, '');
+    setProfileState({name:displayName || session.name, photo:''});
+    void fetchStoredImage('profile', 'me').then(image => {
+      if (dead) { if (image) URL.revokeObjectURL(image); return; }
+      setProfileState(old => ({...old, photo:image || ''}));
+    }).catch(() => { /* No cloud photo yet; keep the initials fallback. */ });
     return()=>{dead=true;};
   },[session?.name]);
   useEffect(()=>{
@@ -178,35 +180,25 @@ export function AppProvider({children}){
   },[session?.name,cameraScope?.plantId,cameraScope?.machineId]);
   const setProfile=useCallback(async p=>{
     if (!session?.name) throw Error('Sign in to update your profile.');
-    const oldPhoto = profile.photo || '';
     const nextPhoto = p.photo || '';
-    const changedDetails = (p.name || '') !== (profile.name || '') ||
-      (p.email || '') !== (profile.email || '') || (p.phone || '') !== (profile.phone || '');
-    // Avoid failing an image-only upload on an unrelated profile metadata request.
-    if (changedDetails) {
-      try {
-        await updateProfileRemote({display_name:p.name||'',email:p.email||'',phone:p.phone||''});
-      } catch (error) {
-        throw Error('Profile details could not be saved: ' + error.message);
-      }
-    }
+    const oldPhoto = profile.photo || '';
+    // Upload first so a failed S3 operation cannot be described as saved.
     if (nextPhoto.startsWith('data:image/')) {
       try {
         await uploadStoredImage('profile','me',nextPhoto);
         setImageRevision(x=>x+1);
-      } catch (error) {
-        throw Error('Photo upload failed: ' + error.message);
-      }
+      } catch (error) { throw Error('Photo upload failed: ' + error.message); }
     } else if (!nextPhoto && oldPhoto) {
       try {
         await deleteStoredImage('profile','me');
         setImageRevision(x=>x+1);
-      } catch (error) {
-        throw Error('Photo removal failed: ' + error.message);
-      }
+      } catch (error) { throw Error('Photo removal failed: ' + error.message); }
     }
-    setProfileState({...p,photo:nextPhoto});
-  },[session?.name,profile]);
+    const name=(p.name||'').trim()||session.name;
+    // Display name is a browser-specific preference, not a server username.
+    write('jaw-ai-display-name:' + session.name, name);
+    setProfileState(old => ({...old, name, photo:nextPhoto}));
+  },[session?.name,profile.photo]);
   const displayName=profile.name?.trim()||session?.name||'User';
   const isAdmin=session?.role==='admin';
   const refreshRegistry=useCallback(async()=>{
