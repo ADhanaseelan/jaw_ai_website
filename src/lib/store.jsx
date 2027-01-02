@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   clearToken,connectCamera,connectLive,createMachineRemote,createPlantRemote,
   createUserRemote,deleteUserRemote,fetchActivity,fetchProfile,fetchSeries,fetchUsers,
-  hasToken,isLive,login as apiLogin,logoutRemote,mapSnapshot,request,
+  hasToken,isLive,login as apiLogin,logoutRemote,mapSnapshot,request,validateWebsiteSession,
   rotateKeyRemote,setExpiredHandler,setUserActiveRemote,updateProfileRemote,
   fetchApprovals,submitApproval as submitApprovalRemote,reviewApproval as reviewApprovalRemote
 } from './live';
@@ -22,7 +22,8 @@ const fault=e=>{throw e instanceof Error?e:new Error('Request failed');};
 
 export function AppProvider({children}){
   const [theme,setThemeState]=useState(()=>document.documentElement.classList.contains('dark')?'dark':'light');
-  const [session,setSession]=useState(()=>hasToken()?read('jaw-live-session',null):null);
+  const [session,setSession]=useState(null);
+  const [restoring,setRestoring]=useState(()=>hasToken()&&!!read('jaw-live-session',null));
   const [plants,setPlants]=useState([]);
   const [alerts,setAlerts]=useState([]);
   const [reasons,setReasons]=useState([]);
@@ -40,6 +41,24 @@ export function AppProvider({children}){
   const [snapshotId,setSnapshotId]=useState(0);
   const sessionRef=useRef(session);
   useEffect(()=>{sessionRef.current=session;},[session]);
+  useEffect(()=>{
+    if(!hasToken()){setRestoring(false);return undefined;}
+    const stored=read('jaw-live-session',null);
+    if(!stored?.name){clearToken();setRestoring(false);return undefined;}
+    let mounted=true;
+    void validateWebsiteSession().then(valid=>{
+      if(mounted){if(valid)setSession(stored);else write('jaw-live-session',null);}
+    }).catch(()=>{
+      // Login must not be shown as authenticated while server verification fails.
+    }).finally(()=>{if(mounted)setRestoring(false);});
+    return()=>{mounted=false;};
+  },[]);
+  useEffect(()=>{
+    const verify=()=>{if(session&&!hasToken())logout();};
+    window.addEventListener('focus',verify);
+    document.addEventListener('visibilitychange',verify);
+    return()=>{window.removeEventListener('focus',verify);document.removeEventListener('visibilitychange',verify);};
+  },[session]);
   const setTheme=useCallback(t=>{
     document.documentElement.classList.toggle('dark',t==='dark');
     try{localStorage.setItem('theme',t);}catch{}
@@ -198,11 +217,11 @@ export function AppProvider({children}){
   const getSeries=useCallback((range,scope)=>fetchSeries(range,link.today,scope),[link.today]);
   const shownPlants=plants;
   const value=useMemo(()=>({
-    isLive,theme,setTheme,session,login,logout:signOut,plants:shownPlants,alerts,reasons,users,settings,link,frame,now,isAdmin,
+    isLive,theme,setTheme,session,restoring,login,logout:signOut,plants:shownPlants,alerts,reasons,users,settings,link,frame,now,isAdmin,
     addPlant,addMachine,rotateKey,addUser,toggleUser,removeUser,removePlant,removeMachine,saveSettings,getSeries,activity,
     exportsList,requestExport,decideExport,profile,setProfile,displayName,updatePlant,updateMachine,
     cameraScope,setCameraScope,snapshotId,approvals,approvalError,refreshApprovals,reviewChange
-  }),[theme,session,shownPlants,alerts,reasons,users,settings,link,frame,now,isAdmin,addPlant,addMachine,rotateKey,
+  }),[theme,session,restoring,shownPlants,alerts,reasons,users,settings,link,frame,now,isAdmin,addPlant,addMachine,rotateKey,
     addUser,toggleUser,removeUser,getSeries,activity,exportsList,profile,displayName,cameraScope,snapshotId,setTheme,setProfile,signOut,
     approvals,approvalError,refreshApprovals,reviewChange]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
