@@ -9,8 +9,8 @@ const Initials = ({ p }) => { const { imageRevision } = useApp(); return <Avatar
 
 function Progress({ value, className }) {
   return (
-    <div className={cx('h-2.5 overflow-hidden rounded-full bg-track', className)} role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
-      <div className="h-full rounded-full bg-brand" style={{ width: `${value}%` }} />
+    <div className={cx('h-2.5 overflow-hidden rounded-full bg-track', className)} role="progressbar" aria-valuenow={value == null ? undefined : value} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-full rounded-full bg-brand" style={{ width: `${value ?? 0}%` }} />
     </div>
   );
 }
@@ -41,9 +41,9 @@ export function PlantSummary({ p }) {
         {!p.machines.length && <li className="py-3 text-sm text-mute">No machines registered.</li>}
       </ul>
       <div className="flex items-center gap-3 border-t border-line pt-3 text-sm">
-        <span className="text-mute">Today</span><b className="font-display text-lg tabular">{num(t.production)} t</b>
+        <span className="text-mute">Today</span><b className="font-display text-lg tabular">{t.production == null ? '--' : num(t.production)} t</b>
         <Progress value={t.percent} className="min-w-[3rem] flex-1" />
-        <span className="text-xs text-mute tabular">{t.percent}% of {num(p.target)} t</span>
+        <span className="text-xs text-mute tabular">{t.percent == null ? "Target not set" : `${t.percent}% of ${num(p.target)} t`}</span>
       </div>
     </Card>
   );
@@ -55,7 +55,7 @@ export function PlantCard({ p }) {
   return (
     <Card className="flex flex-col gap-4 !p-5 xl:!p-6">
       <Link to={`/plants/${p.id}`} className="flex items-center gap-4 rounded-xl">
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand font-display text-xl font-bold text-on-brand">{'P' + (p.name.match(/\d+/)?.[0] ?? p.name[0])}</span>
+        <Initials p={p} />
         <div className="min-w-0 flex-1">
           <div className="truncate font-display text-xl font-bold">{p.name}</div>
           <div className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-mute"><MapPin size={15} aria-hidden />{p.city || p.code || 'Location not set'}</div>
@@ -68,7 +68,7 @@ export function PlantCard({ p }) {
         <Mini label="Power" value={p.power === null || p.power === undefined ? '--' : num(p.power)} unit="kW" className="col-span-2 sm:col-span-1" />
       </div>
       <div>
-        <div className="mb-1.5 flex justify-between text-sm text-mute"><span>Today's target</span><span><b className="text-ink">{t.percent}%</b> of {num(p.target)} t</span></div>
+        <div className="mb-1.5 flex justify-between text-sm text-mute"><span>Today's target</span><span>{t.percent == null ? "Target not set" : <><b className="text-ink">{t.percent}%</b> of {num(p.target)} t</>}</span></div>
         <Progress value={t.percent} />
       </div>
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-3.5 text-sm text-mute">
