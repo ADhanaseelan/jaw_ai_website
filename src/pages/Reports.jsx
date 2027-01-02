@@ -3,7 +3,7 @@ import { Download, HardDrive, Share2, SlidersHorizontal } from 'lucide-react';
 import { summarize, useApp } from '../lib/store';
 import { useSeries, useTitle } from '../lib/hooks';
 import { hours, num } from '../lib/format';
-import { Btn, Card, Empty, PageHead, Row, SectionTitle, Segmented, Select, StatusChip, Tile, cx } from '../components/ui';
+import { Btn, Card, Empty, PageHead, Row, SectionTitle, Segmented, Select, StatusChip, Tile, cx, toast } from '../components/ui';
 import { ProdChart } from '../components/charts';
 
 const MODES = [{ value: 'plant', label: 'Plant-wise' }, { value: 'machine', label: 'Machine-wise' }, { value: 'custom', label: 'Custom' }];
@@ -25,7 +25,6 @@ export default function Reports() {
   const [order, setOrder] = useState('pm');
   const [plantId, setPlantId] = useState('all');
   const [machineId, setMachineId] = useState('all');
-  const [notice, setNotice] = useState('');
   const [dateErr, setDateErr] = useState('');
   const scopedPlant = plantId !== 'all' ? plantId : machineId !== 'all' ? plants.find(p=>p.machines.some(m=>m.id===machineId))?.id : null;
   const { data, loading, error } = useSeries(period,{plantId:scopedPlant,machineId:machineId==='all'?null:machineId});
@@ -74,7 +73,7 @@ export default function Reports() {
   const share = async () => {
     try {
       if (navigator.share) await navigator.share({ title: 'Jaw AI report', url: location.href });
-      else { await navigator.clipboard.writeText(location.href); setNotice('Link copied.'); setTimeout(() => setNotice(''), 2500); }
+      else { await navigator.clipboard.writeText(location.href); toast('Link copied to clipboard.'); }
     } catch { /* cancelled */ }
   };
 
@@ -100,7 +99,6 @@ export default function Reports() {
     <>
       <PageHead eyebrow="Production reports" title="Reports"
         actions={<><Btn variant="primary" icon={Download} onClick={() => window.print()} title="Opens the print dialog. Choose Save as PDF.">Download PDF</Btn><Btn icon={Share2} onClick={share}>Share PDF</Btn><Btn onClick={downloadCsv} disabled={!data}>CSV</Btn></>} />
-      {notice && <p role="status" className="no-print rounded-xl bg-ok-bg px-4 py-2 text-sm text-ok">{notice}</p>}
 
       <Card className="no-print">
         <div className="flex items-center justify-between gap-3">
