@@ -13,6 +13,17 @@ export const useApp=()=>useContext(Ctx);
 const read=(k,fallback)=>{try{return JSON.parse(localStorage.getItem(k))??fallback;}catch{return fallback;}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
 const EMPTY_LINK={connected:false,error:'Waiting for AWS live data',today:null,simulated:false,online:null,generatedAt:null};
+// Profile pictures are local to this browser until a cloud image-upload endpoint is available.
+const profilePhotoKey = username => 'jaw-ai-profile-photo:' + username;
+const loadProfilePhoto = username => {
+  try { return localStorage.getItem(profilePhotoKey(username)) || ''; } catch { return ''; }
+};
+const saveProfilePhoto = (username, photo) => {
+  try {
+    if (photo) localStorage.setItem(profilePhotoKey(username), photo);
+    else localStorage.removeItem(profilePhotoKey(username));
+  } catch { throw Error('Could not save this photo in browser storage. Try a smaller image.'); }
+};
 const safeUser = u => ({
   id:u.username,name:u.username,username:u.username,
   role:u.role==='admin'?'Administrator':'Employee',
@@ -160,7 +171,7 @@ export function AppProvider({children}){
   useEffect(()=>{
     if(!session)return;
     let dead=false;
-    void fetchProfile().then(p=>{if(!dead)setProfileState({name:p.display_name||'',email:p.email||'',phone:p.phone||'',photo:''});}).catch(()=>{});
+    void fetchProfile().then(p=>{if(!dead)setProfileState({name:p.display_name||'',email:p.email||'',phone:p.phone||'',photo:loadProfilePhoto(session.name)});}).catch(()=>{});
     return()=>{dead=true;};
   },[session?.name]);
   useEffect(()=>{
@@ -170,9 +181,11 @@ export function AppProvider({children}){
     });
   },[session?.name,cameraScope?.plantId,cameraScope?.machineId]);
   const setProfile=useCallback(async p=>{
+    if (!session?.name) throw Error('Sign in to update your profile.');
     await updateProfileRemote({display_name:p.name||'',email:p.email||'',phone:p.phone||''});
-    setProfileState({...p,photo:''});
-  },[]);
+    saveProfilePhoto(session.name, p.photo || '');
+    setProfileState({...p,photo:p.photo||''});
+  },[session?.name]);
   const displayName=profile.name?.trim()||session?.name||'User';
   const isAdmin=session?.role==='admin';
   const refreshRegistry=useCallback(async()=>{
