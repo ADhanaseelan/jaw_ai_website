@@ -1,8 +1,38 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Image as ImageIcon, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Image as ImageIcon, Info, X } from 'lucide-react';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
+
+const TOAST_EVENT = 'jaw-ai:toast';
+export function toast(message, kind = 'success') {
+  if (!message) return;
+  window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail: { message: String(message), kind } }));
+}
+export function ToastViewport() {
+  const [current, setCurrent] = useState(null);
+  useEffect(() => {
+    let timer;
+    const onToast = ({ detail }) => {
+      window.clearTimeout(timer);
+      setCurrent({ ...detail, id: Date.now() });
+      timer = window.setTimeout(() => setCurrent(null), 2000);
+    };
+    window.addEventListener(TOAST_EVENT, onToast);
+    return () => { window.removeEventListener(TOAST_EVENT, onToast); window.clearTimeout(timer); };
+  }, []);
+  if (!current) return null;
+  const Icon = current.kind === 'error' ? AlertCircle : current.kind === 'info' ? Info : CheckCircle2;
+  const color = current.kind === 'error' ? 'text-bad' : current.kind === 'info' ? 'text-accent' : 'text-ok';
+  return <div className="pointer-events-none fixed right-4 top-[5.25rem] z-[100] w-[calc(100vw-2rem)] max-w-sm sm:right-6" role={current.kind === 'error' ? 'alert' : 'status'} aria-live="polite">
+    <div className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-line bg-card px-4 py-3 text-sm font-medium text-ink shadow-xl">
+      <Icon size={19} className={`mt-0.5 shrink-0 ${color}`} aria-hidden />
+      <span className="min-w-0 flex-1 break-words leading-relaxed">{current.message}</span>
+      <button type="button" aria-label="Dismiss notification" onClick={() => setCurrent(null)} className="rounded-lg p-1 text-mute hover:bg-soft"><X size={16} aria-hidden /></button>
+    </div>
+  </div>;
+}
+
 
 export function Card({ className, children, as: Tag = 'section', ...rest }) {
   return <Tag className={cx('min-w-0 rounded-3xl border border-line bg-card p-4 sm:p-5 xl:p-6', className)} {...rest}>{children}</Tag>;
