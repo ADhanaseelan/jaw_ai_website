@@ -18,6 +18,8 @@ function AdminOnly({ children }) {
 }
 
 export default function App() {
+  const { restoring } = useApp();
+  if(restoring)return <div className="flex min-h-screen items-center justify-center bg-bg text-sm text-mute" role="status">Verifying your website session…</div>;
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
